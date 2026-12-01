@@ -27,7 +27,7 @@ services:
 
   postgres:
     container_name: container-pg
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     ports:
       - "5432:5432"
     env_file: spdx-prod.env
