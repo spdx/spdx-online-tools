@@ -32,6 +32,35 @@ JAVA_ERROR_MSG = (
     "and include the error details below:\n"
 )
 
+_INVALID_FILENAME_CHARS = ('/', '\\', '\x00', '"', "'", '<', '>', '\r', '\n')
+_INVALID_FILENAME_MSG = (
+    "Invalid output file name. "
+    "Do not include path separators or special characters."
+)
+
+
+def _build_safe_output_path(folder_path, base_name, extension):
+    """Validate an output filename and return (filename, abs_path) inside folder_path.
+
+    Raises ValueError if base_name or extension is empty, contains path
+    separators or unsafe characters, or resolves outside folder_path.
+    """
+    if not isinstance(base_name, str) or not isinstance(extension, str):
+        raise ValueError(_INVALID_FILENAME_MSG)
+    base_name = base_name.strip()
+    if not base_name or base_name in (".", ".."):
+        raise ValueError(_INVALID_FILENAME_MSG)
+    if os.path.isabs(base_name) or any(ch in base_name for ch in _INVALID_FILENAME_CHARS):
+        raise ValueError(_INVALID_FILENAME_MSG)
+    if not extension.startswith(".") or any(ch in extension for ch in _INVALID_FILENAME_CHARS):
+        raise ValueError("Invalid output file format.")
+    filename = base_name + extension
+    base_dir = os.path.realpath(folder_path)
+    out_path = os.path.realpath(os.path.join(base_dir, filename))
+    if out_path == base_dir or os.path.dirname(out_path) != base_dir:
+        raise ValueError(_INVALID_FILENAME_MSG)
+    return filename, out_path
+
 
 def initialise_jpype():
     """Start JVM if not already started.
@@ -83,12 +112,29 @@ def license_compare_helper(request):
 
     try:
         if request.FILES["files"]:
-            rfilename = request.POST["rfilename"] + ".xlsx"
             # create a stable folder name and separate filesystem path vs URL
             folder = f"{request.user}/{int(time())}"
             folder_path = os.path.join(settings.MEDIA_ROOT, folder)
             folder_url = urljoin(settings.MEDIA_URL, folder + "/")
-            callfunc = [os.path.join(folder_path, rfilename)]
+            try:
+                rfilename, out_path = _build_safe_output_path(
+                    folder_path, request.POST["rfilename"], ".xlsx"
+                )
+            except ValueError as ex:
+                msg = str(ex)
+                if utils.is_ajax(request):
+                    ajaxdict["type"] = "error"
+                    ajaxdict["files"] = ["Output file name"]
+                    ajaxdict["errors"] = [msg]
+                    result['status'] = 400
+                    result['response'] = dumps(ajaxdict)
+                    return result
+                context_dict["type"] = "error"
+                context_dict["error"] = msg
+                result['status'] = 400
+                result['context'] = context_dict
+                return result
+            callfunc = [out_path]
             erroroccurred = False
             warningoccurred = False
             if (len(request.FILES.getlist("files")) < 2):
@@ -530,24 +576,42 @@ def license_convert_helper(request):
             folder = f"{request.user}/{int(time())}"
             folder_path = os.path.join(settings.MEDIA_ROOT, folder)
             folder_url = urljoin(settings.MEDIA_URL, folder + '/')
+            option1 = request.POST["from_format"]
+            option2 = request.POST["to_format"]
+            content_type = utils.formatToContentType(option2)
+            allowed_exts = utils.ALLOWED_OUTPUT_EXTENSIONS.get(option2)
+            if "cfileformat" in request.POST :
+                cfileformat = request.POST["cfileformat"]
+            else :
+                cfileformat = utils.getFileFormat(option2)
+            try:
+                if not allowed_exts or cfileformat not in allowed_exts:
+                    raise ValueError("Invalid output file format.")
+                convertfile, out_path = _build_safe_output_path(
+                    folder_path, request.POST["cfilename"], cfileformat
+                )
+            except ValueError as ex:
+                msg = str(ex)
+                if utils.is_ajax(request):
+                    ajaxdict["type"] = "error"
+                    ajaxdict["data"] = msg
+                    result['status'] = 400
+                    result['response'] = dumps(ajaxdict)
+                    return result
+                context_dict["type"] = "error"
+                context_dict["error"] = msg
+                result['status'] = 400
+                result['context'] = context_dict
+                return result
             myfile = request.FILES['file']
             fs = FileSystemStorage(location=folder_path, base_url=folder_url)
             filename = fs.save(utils.removeSpecialCharacters(myfile.name), myfile)
             local_path = fs.path(filename)
             result['uploaded_file'] = f"{folder}/{filename}"
-            option1 = request.POST["from_format"]
-            option2 = request.POST["to_format"]
-            content_type = utils.formatToContentType(option2)
-            if "cfileformat" in request.POST :
-                cfileformat = request.POST["cfileformat"]
-            else :
-                cfileformat = utils.getFileFormat(option2)
-            convertfile = request.POST["cfilename"] + cfileformat
             fromFileFormat = serFileTypeEnum.valueOf(option1)
             toFileFormat = serFileTypeEnum.valueOf(option2)
 
             # Call the Java function with parameters as list
-            out_path = os.path.join(folder_path, convertfile)
             spdxConverter.convert(str(local_path), str(out_path), fromFileFormat, toFileFormat)
             warnings = verifyclass.verify(str(out_path), toFileFormat)
             if (len(warnings) == 0) :
