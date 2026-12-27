@@ -718,7 +718,7 @@ ALLOWED_OUTPUT_EXTENSIONS = {
     "RDFXML": (".rdf.xml", ".rdf"),
     "RDFTTL": (".rdf.ttl", ".ttl"),
     "JSON": (".json",),
-    "JSONLD": (".spdx3.json", ".jsonld", ".json"),
+    "JSONLD": (".spdx3.json", ".jsonld"),
     "YAML": (".yaml", ".yml"),
     "XML": (".xml",),
     "XLS": (".xls",),
@@ -736,6 +736,8 @@ def formatToContentType(to_format):
         return "text/tag-value"
     elif (to_format=="RDFXML"):
         return "application/rdf+xml"
+    elif (to_format=="RDFTTL"):
+        return "text/turtle"
     elif (to_format=="XLS"):
         return "application/vnd.ms-excel"
     elif (to_format=="XLSX"):

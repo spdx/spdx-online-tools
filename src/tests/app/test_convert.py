@@ -133,16 +133,100 @@ class ConvertViewsTestCase(TestCase):
 
     def test_convert_rejects_path_traversal_and_bad_format(self):
         """POST Request rejects traversal, absolute paths, and invalid cfileformat."""
-        self.client.force_login(User.objects.get_or_create(username='converttestuser')[0])
-        with tempfile.TemporaryDirectory() as tmpdir:
-            escaped_target = os.path.join(tmpdir, "escaped")
-            bad_names = ["../escaped", "../../escaped", escaped_target, "sub/dir", "..\\escaped", "..", ".", ""]
-            for bad_name in bad_names:
+        user = User.objects.get_or_create(username='converttestuser')[0]
+        self.client.force_login(user)
+        with tempfile.TemporaryDirectory() as tmp_root:
+            tmp_media = os.path.join(tmp_root, "media")
+            os.makedirs(tmp_media)
+            escaped_target = os.path.join(tmp_root, "escaped")
+            bad_names = [
+                "../escaped",
+                "../../escaped",
+                "../../../escaped",
+                escaped_target,
+                "sub/dir",
+                "..\\escaped",
+                "..",
+                ".",
+                "...",
+                "",
+                "   ",
+                'a"b',
+                "a'b",
+                "a<b>c",
+                "a\r\nb",
+                "a\x00b",
+                "a\x1bb",
+                "a\u202eb",
+                "a" * 250,
+            ]
+            with self.settings(MEDIA_ROOT=tmp_media):
+                for bad_name in bad_names:
+                    with open(getExamplePath("SPDXTagExample-v2.0.spdx"), "rb") as tv_file:
+                        resp = self.client.post(
+                            reverse("convert"),
+                            {
+                                'cfilename': bad_name,
+                                'cfileformat': ".rdf.xml",
+                                'from_format': "TAG",
+                                'to_format': "RDFXML",
+                                'file': tv_file,
+                            },
+                            secure=True,
+                        )
+                    self.assertEqual(resp.status_code, 400, f"Expected 400 for cfilename={bad_name!r}")
+                    self.assertIn("error", resp.context)
+                    self.assertEqual(os.listdir(tmp_media), [])
+                    self.assertEqual(os.listdir(tmp_root), ["media"])
+
+                bad_exts = (
+                    "/../../../tmp/escaped.txt",
+                    "..\\escaped.xml",
+                    ".exe",
+                    ".rdf.xml/evil",
+                    ".xlsx",
+                    ".spdx",
+                    ".json",
+                )
+                for bad_ext in bad_exts:
+                    with open(getExamplePath("SPDXTagExample-v2.0.spdx"), "rb") as tv_file:
+                        resp = self.client.post(
+                            reverse("convert"),
+                            {
+                                'cfilename': "safe",
+                                'cfileformat': bad_ext,
+                                'from_format': "TAG",
+                                'to_format': "RDFXML",
+                                'file': tv_file,
+                            },
+                            HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                            secure=True,
+                        )
+                    self.assertEqual(resp.status_code, 400, f"Expected 400 for cfileformat={bad_ext!r}")
+                    self.assertEqual(json.loads(resp.content).get("type"), "error")
+                    self.assertEqual(os.listdir(tmp_media), [])
+
+                # Missing cfilename key should return 400, not 404
                 with open(getExamplePath("SPDXTagExample-v2.0.spdx"), "rb") as tv_file:
-                    resp = self.client.post(
+                    resp_missing = self.client.post(
                         reverse("convert"),
                         {
-                            'cfilename': bad_name,
+                            'from_format': "TAG",
+                            'to_format': "RDFXML",
+                            'file': tv_file,
+                        },
+                        secure=True,
+                    )
+                self.assertEqual(resp_missing.status_code, 400)
+
+                # Username ".." must not escape MEDIA_ROOT
+                dotdot_user = User.objects.get_or_create(username='..')[0]
+                self.client.force_login(dotdot_user)
+                with open(getExamplePath("SPDXTagExample-v2.0.spdx"), "rb") as tv_file:
+                    resp_dotdot = self.client.post(
+                        reverse("convert"),
+                        {
+                            'cfilename': "safe",
                             'cfileformat': ".rdf.xml",
                             'from_format': "TAG",
                             'to_format': "RDFXML",
@@ -150,24 +234,42 @@ class ConvertViewsTestCase(TestCase):
                         },
                         secure=True,
                     )
-                self.assertEqual(resp.status_code, 400, f"Expected 400 for cfilename={bad_name!r}")
-                self.assertIn("error", resp.context)
-                self.assertFalse(os.path.exists(escaped_target + ".rdf.xml"))
+                self.assertEqual(resp_dotdot.status_code, 400)
+                self.assertEqual(os.listdir(tmp_media), [])
+                self.assertEqual(os.listdir(tmp_root), ["media"])
 
-            for bad_ext in ("/../../../tmp/escaped.txt", "..\\escaped.xml", ".exe", ".rdf.xml/evil"):
+                # Empty cfileformat="" and omitted cfileformat fall back cleanly (RDFTTL & JSONLD)
+                self.client.force_login(user)
                 with open(getExamplePath("SPDXTagExample-v2.0.spdx"), "rb") as tv_file:
-                    resp = self.client.post(
+                    resp_ttl = self.client.post(
                         reverse("convert"),
                         {
-                            'cfilename': "safe",
-                            'cfileformat': bad_ext,
+                            'cfilename': "out#1?v=2 100%",
+                            'cfileformat': "",
                             'from_format': "TAG",
-                            'to_format': "RDFXML",
+                            'to_format': "RDFTTL",
                             'file': tv_file,
                         },
-                        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
                         secure=True,
                     )
-                self.assertEqual(resp.status_code, 400, f"Expected 400 for cfileformat={bad_ext!r}")
-                self.assertEqual(json.loads(resp.content).get("type"), "error")
+                self.assertIn(resp_ttl.status_code, [200, 406])
+                self.assertEqual(resp_ttl.context["Content-Type"], "text/turtle")
+                self.assertTrue(
+                    resp_ttl.context["medialink"].endswith("/out%231%3Fv%3D2%20100%25.rdf.ttl")
+                )
+
+                with open(getExamplePath("SPDXTagExample-v2.0.spdx"), "rb") as tv_file:
+                    resp_jsonld = self.client.post(
+                        reverse("convert"),
+                        {
+                            'cfilename': "v3out",
+                            'from_format': "TAG",
+                            'to_format': "JSONLD",
+                            'file': tv_file,
+                        },
+                        secure=True,
+                    )
+                self.assertIn(resp_jsonld.status_code, [200, 406])
+                self.assertEqual(resp_jsonld.context["Content-Type"], "application/json")
+                self.assertTrue(resp_jsonld.context["medialink"].endswith("/v3out.spdx3.json"))
         self.client.logout()
