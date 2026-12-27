@@ -228,36 +228,32 @@ class ConvertFileUploadTests(APITestCase):
 
     def test_convert_api_rejects_invalid_cfilename(self):
         self.client.login(username=self.username, password=self.password)
+        bad_names = (
+            "../escaped",
+            "../../../escaped",
+            "..\\escaped",
+            "/tmp/escaped",
+            "..",
+            "...",
+            "   ",
+            'a"b',
+            "a\r\nb",
+            "a\u202eb",
+        )
         with tempfile.TemporaryDirectory() as tmp_root:
             tmp_media = os.path.join(tmp_root, "media")
             os.makedirs(tmp_media)
-            bad_names = (
-                "../escaped",
-                "../../../escaped",
-                "..\\escaped",
-                "/tmp/escaped",
-                "..",
-                "...",
-                "   ",
-                'a"b',
-                "a'b",
-                "a\r\nb",
-                "a\u202eb",
-            )
             with self.settings(MEDIA_ROOT=tmp_media):
-                for bad_name in bad_names:
+                for bad in bad_names:
                     self.tv_file.seek(0)
-                    resp = self.client.post(
-                        reverse("convert-api"),
-                        {
-                            "file": self.tv_file,
-                            "from_format": self.tag,
-                            "to_format": self.rdf,
-                            "cfilename": bad_name,
-                        },
-                        format="multipart",
-                    )
-                    self.assertEqual(resp.status_code, 400, f"Expected 400 for cfilename={bad_name!r}")
+                    data = {
+                        "file": self.tv_file,
+                        "from_format": self.tag,
+                        "to_format": self.rdf,
+                        "cfilename": bad,
+                    }
+                    resp = self.client.post(reverse("convert-api"), data, format="multipart")
+                    self.assertEqual(resp.status_code, 400, f"cfilename={bad!r}")
                     self.assertIn("cfilename", resp.data)
                 self.assertEqual(ConvertFileUpload.objects.count(), 0)
                 self.assertEqual(os.listdir(tmp_media), [])

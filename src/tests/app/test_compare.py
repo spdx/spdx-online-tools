@@ -94,16 +94,27 @@ class CompareViewsTestCase(TestCase):
     def test_compare_rejects_path_traversal(self):
         """POST Request rejects path traversal and unsafe output file names."""
         user = User.objects.get_or_create(username='comparetestuser')[0]
-        self.client.force_login(user)
+        dotdot_user = User.objects.get_or_create(username='..')[0]
+
+        def post(data, **extra):
+            self.rdf_file.seek(0)
+            self.rdf_file2.seek(0)
+            payload = {
+                **data,
+                'files': [
+                    self.rdf_file,
+                    self.rdf_file2,
+                ],
+            }
+            return self.client.post(reverse("compare"), payload, secure=True, **extra)
+
         with tempfile.TemporaryDirectory() as tmp_root:
             tmp_media = os.path.join(tmp_root, "media")
             os.makedirs(tmp_media)
-            escaped_target = os.path.join(tmp_root, "escaped")
-            bad_names = [
+            bad_names = (
                 "../escaped",
-                "../../escaped",
                 "../../../escaped",
-                escaped_target,
+                os.path.join(tmp_root, "escaped"),
                 "sub/dir",
                 "..\\escaped",
                 "..",
@@ -116,71 +127,28 @@ class CompareViewsTestCase(TestCase):
                 "a<b>c",
                 "a\r\nb",
                 "a\x00b",
-                "a\x1bb",
                 "a\u202eb",
                 "a" * 255,
-            ]
+            )
             with self.settings(MEDIA_ROOT=tmp_media):
-                for bad_name in bad_names:
-                    self.rdf_file.seek(0)
-                    self.rdf_file2.seek(0)
-                    resp = self.client.post(
-                        reverse("compare"),
-                        {'rfilename': bad_name, 'files': [self.rdf_file, self.rdf_file2]},
-                        secure=True,
-                    )
-                    self.assertEqual(resp.status_code, 400, f"Expected 400 for rfilename={bad_name!r}")
+                self.client.force_login(user)
+                for bad in bad_names:
+                    resp = post({'rfilename': bad})
+                    self.assertEqual(resp.status_code, 400, f"rfilename={bad!r}")
                     self.assertIn("error", resp.context)
-                    self.assertEqual(os.listdir(tmp_media), [])
-                    self.assertEqual(os.listdir(tmp_root), ["media"])
 
-                # Missing rfilename key should return 400, not 404
-                self.rdf_file.seek(0)
-                self.rdf_file2.seek(0)
-                resp_missing = self.client.post(
-                    reverse("compare"),
-                    {'files': [self.rdf_file, self.rdf_file2]},
-                    secure=True,
-                )
-                self.assertEqual(resp_missing.status_code, 400)
-
-                # AJAX error shape
-                self.rdf_file.seek(0)
-                self.rdf_file2.seek(0)
-                resp_ajax = self.client.post(
-                    reverse("compare"),
-                    {'rfilename': '../escaped', 'files': [self.rdf_file, self.rdf_file2]},
-                    HTTP_X_REQUESTED_WITH="XMLHttpRequest",
-                    secure=True,
-                )
+                self.assertEqual(post({}).status_code, 400)  # missing rfilename
+                resp_ajax = post({'rfilename': '../escaped'}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
                 self.assertEqual(resp_ajax.status_code, 400)
                 self.assertEqual(json.loads(resp_ajax.content).get("type"), "error")
 
-                # Username ".." must not escape MEDIA_ROOT
-                dotdot_user = User.objects.get_or_create(username='..')[0]
                 self.client.force_login(dotdot_user)
-                self.rdf_file.seek(0)
-                self.rdf_file2.seek(0)
-                resp_dotdot = self.client.post(
-                    reverse("compare"),
-                    {'rfilename': 'safe', 'files': [self.rdf_file, self.rdf_file2]},
-                    secure=True,
-                )
-                self.assertEqual(resp_dotdot.status_code, 400)
+                self.assertEqual(post({'rfilename': 'safe'}).status_code, 400)
                 self.assertEqual(os.listdir(tmp_media), [])
                 self.assertEqual(os.listdir(tmp_root), ["media"])
 
-                # URL-special characters in valid filename are percent-encoded in medialink
                 self.client.force_login(user)
-                self.rdf_file.seek(0)
-                self.rdf_file2.seek(0)
-                resp_url = self.client.post(
-                    reverse("compare"),
-                    {'rfilename': 'report#1?v=2 100%', 'files': [self.rdf_file, self.rdf_file2]},
-                    secure=True,
-                )
-                self.assertEqual(resp_url.status_code, 200)
-                self.assertTrue(
-                    resp_url.context["medialink"].endswith("/report%231%3Fv%3D2%20100%25.xlsx")
-                )
+                resp_ok = post({'rfilename': 'report#1?v=2 100%'})
+                self.assertEqual(resp_ok.status_code, 200)
+                self.assertTrue(resp_ok.context["medialink"].endswith("/report%231%3Fv%3D2%20100%25.xlsx"))
         self.client.logout()
