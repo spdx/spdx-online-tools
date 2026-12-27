@@ -7,6 +7,10 @@
 Tests for Convert views in the Web app.
 """
 
+import json
+import os
+import tempfile
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -125,4 +129,45 @@ class ConvertViewsTestCase(TestCase):
             resp = self.client.post(reverse("convert"), {'cfilename': "tagtest", 'cfileformat': ".txt", 'from_format': "Tag", 'to_format': "text", 'file': tv_file}, follow=True, secure=True)
         self.assertEqual(resp.status_code, 400)
         self.assertIn("error", resp.context)
+        self.client.logout()
+
+    def test_convert_rejects_path_traversal_and_bad_format(self):
+        """POST Request rejects traversal, absolute paths, and invalid cfileformat."""
+        self.client.force_login(User.objects.get_or_create(username='converttestuser')[0])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            escaped_target = os.path.join(tmpdir, "escaped")
+            bad_names = ["../escaped", "../../escaped", escaped_target, "sub/dir", "..\\escaped", "..", ".", ""]
+            for bad_name in bad_names:
+                with open(getExamplePath("SPDXTagExample-v2.0.spdx"), "rb") as tv_file:
+                    resp = self.client.post(
+                        reverse("convert"),
+                        {
+                            'cfilename': bad_name,
+                            'cfileformat': ".rdf.xml",
+                            'from_format': "TAG",
+                            'to_format': "RDFXML",
+                            'file': tv_file,
+                        },
+                        secure=True,
+                    )
+                self.assertEqual(resp.status_code, 400, f"Expected 400 for cfilename={bad_name!r}")
+                self.assertIn("error", resp.context)
+                self.assertFalse(os.path.exists(escaped_target + ".rdf.xml"))
+
+            for bad_ext in ("/../../../tmp/escaped.txt", "..\\escaped.xml", ".exe", ".rdf.xml/evil"):
+                with open(getExamplePath("SPDXTagExample-v2.0.spdx"), "rb") as tv_file:
+                    resp = self.client.post(
+                        reverse("convert"),
+                        {
+                            'cfilename': "safe",
+                            'cfileformat': bad_ext,
+                            'from_format': "TAG",
+                            'to_format': "RDFXML",
+                            'file': tv_file,
+                        },
+                        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                        secure=True,
+                    )
+                self.assertEqual(resp.status_code, 400, f"Expected 400 for cfileformat={bad_ext!r}")
+                self.assertEqual(json.loads(resp.content).get("type"), "error")
         self.client.logout()

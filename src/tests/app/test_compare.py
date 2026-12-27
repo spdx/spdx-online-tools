@@ -7,6 +7,10 @@
 Tests for Compare views in the Web app.
 """
 
+import json
+import os
+import tempfile
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -85,4 +89,34 @@ class CompareViewsTestCase(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertTrue('error' in resp.context)
         self.assertEqual(resp.redirect_chain, [])
+        self.client.logout()
+
+    def test_compare_rejects_path_traversal(self):
+        """POST Request rejects path traversal and unsafe output file names."""
+        self.client.force_login(User.objects.get_or_create(username='comparetestuser')[0])
+        with tempfile.TemporaryDirectory() as tmpdir:
+            escaped_target = os.path.join(tmpdir, "escaped")
+            bad_names = ["../escaped", "../../escaped", escaped_target, "sub/dir", "..\\escaped", "..", ".", ""]
+            for bad_name in bad_names:
+                self.rdf_file.seek(0)
+                self.rdf_file2.seek(0)
+                resp = self.client.post(
+                    reverse("compare"),
+                    {'rfilename': bad_name, 'files': [self.rdf_file, self.rdf_file2]},
+                    secure=True,
+                )
+                self.assertEqual(resp.status_code, 400, f"Expected 400 for rfilename={bad_name!r}")
+                self.assertIn("error", resp.context)
+                self.assertFalse(os.path.exists(escaped_target + ".xlsx"))
+
+            self.rdf_file.seek(0)
+            self.rdf_file2.seek(0)
+            resp_ajax = self.client.post(
+                reverse("compare"),
+                {'rfilename': '../escaped', 'files': [self.rdf_file, self.rdf_file2]},
+                HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                secure=True,
+            )
+            self.assertEqual(resp_ajax.status_code, 400)
+            self.assertEqual(json.loads(resp_ajax.content).get("type"), "error")
         self.client.logout()
