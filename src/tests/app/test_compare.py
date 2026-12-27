@@ -123,7 +123,6 @@ class CompareViewsTestCase(TestCase):
                 "",
                 "   ",
                 'a"b',
-                "a'b",
                 "a<b>c",
                 "a\r\nb",
                 "a\x00b",
@@ -148,7 +147,9 @@ class CompareViewsTestCase(TestCase):
                 self.assertEqual(os.listdir(tmp_root), ["media"])
 
                 self.client.force_login(user)
-                resp_ok = post({'rfilename': 'report#1?v=2 100%'})
+                resp_ok = post({'rfilename': "report#1?v=2 100% O'Brien"})
                 self.assertEqual(resp_ok.status_code, 200)
-                self.assertTrue(resp_ok.context["medialink"].endswith("/report%231%3Fv%3D2%20100%25.xlsx"))
+                self.assertTrue(
+                    resp_ok.context["medialink"].endswith("/report%231%3Fv%3D2%20100%25%20O%27Brien.xlsx")
+                )
         self.client.logout()

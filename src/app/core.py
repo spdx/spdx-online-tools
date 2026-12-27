@@ -38,7 +38,6 @@ _INVALID_FILENAME_CHARS = frozenset((
     '/',
     '\\',
     '"',
-    "'",
     '<',
     '>',
 ))
