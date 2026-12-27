@@ -7,6 +7,9 @@
 Tests for Convert API views and file upload.
 """
 
+import os
+import tempfile
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist
@@ -221,6 +224,44 @@ class ConvertFileUploadTests(APITestCase):
             format="multipart",
         )
         self.assertEqual(resp4.status_code, 400)
+        self.client.logout()
+
+    def test_convert_api_rejects_invalid_cfilename(self):
+        self.client.login(username=self.username, password=self.password)
+        with tempfile.TemporaryDirectory() as tmp_root:
+            tmp_media = os.path.join(tmp_root, "media")
+            os.makedirs(tmp_media)
+            bad_names = (
+                "../escaped",
+                "../../../escaped",
+                "..\\escaped",
+                "/tmp/escaped",
+                "..",
+                "...",
+                "   ",
+                'a"b',
+                "a'b",
+                "a\r\nb",
+                "a\u202eb",
+            )
+            with self.settings(MEDIA_ROOT=tmp_media):
+                for bad_name in bad_names:
+                    self.tv_file.seek(0)
+                    resp = self.client.post(
+                        reverse("convert-api"),
+                        {
+                            "file": self.tv_file,
+                            "from_format": self.tag,
+                            "to_format": self.rdf,
+                            "cfilename": bad_name,
+                        },
+                        format="multipart",
+                    )
+                    self.assertEqual(resp.status_code, 400, f"Expected 400 for cfilename={bad_name!r}")
+                    self.assertIn("cfilename", resp.data)
+                self.assertEqual(ConvertFileUpload.objects.count(), 0)
+                self.assertEqual(os.listdir(tmp_media), [])
+                self.assertEqual(os.listdir(tmp_root), ["media"])
         self.client.logout()
 
 

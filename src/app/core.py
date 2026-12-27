@@ -9,7 +9,7 @@ from contextlib import contextmanager
 from json import dumps
 from time import time
 from traceback import format_exc
-from urllib.parse import urljoin
+from urllib.parse import quote, urljoin
 
 import jpype
 import jpype.imports  # noqa: F401 - required for Java package imports
@@ -32,32 +32,70 @@ JAVA_ERROR_MSG = (
     "and include the error details below:\n"
 )
 
-_INVALID_FILENAME_CHARS = ('/', '\\', '\x00', '"', "'", '<', '>', '\r', '\n')
+_INVALID_FILENAME_CHARS = ('/', '\\', '"', "'", '<', '>')
+_BIDI_OVERRIDE_CHARS = frozenset((
+    '\u200e', '\u200f',
+    '\u202a', '\u202b', '\u202c', '\u202d', '\u202e',
+    '\u2066', '\u2067', '\u2068', '\u2069',
+))
+_MAX_FILENAME_BYTES = 255
 _INVALID_FILENAME_MSG = (
     "Invalid output file name. "
     "Do not include path separators or special characters."
 )
 
 
+def _has_unsafe_filename_chars(value):
+    for ch in value:
+        code = ord(ch)
+        if (
+            code < 32
+            or 0x7F <= code <= 0x9F
+            or ch in _INVALID_FILENAME_CHARS
+            or ch in _BIDI_OVERRIDE_CHARS
+        ):
+            return True
+    return False
+
+
+def validate_output_base_name(base_name):
+    """Validate an output base filename (without extension) and return it stripped."""
+    if not isinstance(base_name, str) or _has_unsafe_filename_chars(base_name):
+        raise ValueError(_INVALID_FILENAME_MSG)
+    base_name = base_name.strip()
+    if not base_name or not base_name.strip(".") or os.path.isabs(base_name):
+        raise ValueError(_INVALID_FILENAME_MSG)
+    if len(base_name.encode("utf-8")) > _MAX_FILENAME_BYTES:
+        raise ValueError(_INVALID_FILENAME_MSG)
+    return base_name
+
+
 def _build_safe_output_path(folder_path, base_name, extension):
     """Validate an output filename and return (filename, abs_path) inside folder_path.
 
     Raises ValueError if base_name or extension is empty, contains path
-    separators or unsafe characters, or resolves outside folder_path.
+    separators or unsafe characters, exceeds 255 UTF-8 bytes, or resolves
+    outside folder_path / MEDIA_ROOT.
     """
-    if not isinstance(base_name, str) or not isinstance(extension, str):
-        raise ValueError(_INVALID_FILENAME_MSG)
-    base_name = base_name.strip()
-    if not base_name or base_name in (".", ".."):
-        raise ValueError(_INVALID_FILENAME_MSG)
-    if os.path.isabs(base_name) or any(ch in base_name for ch in _INVALID_FILENAME_CHARS):
-        raise ValueError(_INVALID_FILENAME_MSG)
-    if not extension.startswith(".") or any(ch in extension for ch in _INVALID_FILENAME_CHARS):
+    base_name = validate_output_base_name(base_name)
+    if (
+        not isinstance(extension, str)
+        or not extension.startswith(".")
+        or _has_unsafe_filename_chars(extension)
+    ):
         raise ValueError("Invalid output file format.")
     filename = base_name + extension
+    if len(filename.encode("utf-8")) > _MAX_FILENAME_BYTES:
+        raise ValueError(_INVALID_FILENAME_MSG)
+    media_root = os.path.realpath(settings.MEDIA_ROOT)
     base_dir = os.path.realpath(folder_path)
     out_path = os.path.realpath(os.path.join(base_dir, filename))
-    if out_path == base_dir or os.path.dirname(out_path) != base_dir:
+    if (
+        os.path.commonpath([media_root, base_dir]) != media_root
+        or base_dir == media_root
+        or out_path == base_dir
+        or os.path.dirname(out_path) != base_dir
+    ):
         raise ValueError(_INVALID_FILENAME_MSG)
     return filename, out_path
 
@@ -118,7 +156,7 @@ def license_compare_helper(request):
             folder_url = urljoin(settings.MEDIA_URL, folder + "/")
             try:
                 rfilename, out_path = _build_safe_output_path(
-                    folder_path, request.POST["rfilename"], ".xlsx"
+                    folder_path, request.POST.get("rfilename", ""), ".xlsx"
                 )
             except ValueError as ex:
                 msg = str(ex)
@@ -204,16 +242,17 @@ def license_compare_helper(request):
                     result['status'] = 400
                     result['context'] = context_dict
                     return result
+                medialink = folder_url + quote(rfilename, safe="")
                 if warningoccurred is False:
                     # If no warning raised """
                     if utils.is_ajax(request):
-                        ajaxdict["medialink"] = folder_url + rfilename
+                        ajaxdict["medialink"] = medialink
                         response = dumps(ajaxdict)
                         result['response'] = response
                         return result
                     context_dict["Content-Type"] = "application/vnd.ms-excel"
                     context_dict['Content-Disposition'] = 'attachment; filename="{}"'.format(rfilename)
-                    context_dict["medialink"] = folder_url + rfilename
+                    context_dict["medialink"] = medialink
                     result['status'] = 200
                     result['context'] = context_dict
                     return result
@@ -222,7 +261,7 @@ def license_compare_helper(request):
                         ajaxdict["type"] = "warning"
                         ajaxdict["files"] = filelist
                         ajaxdict["errors"] = errorlist
-                        ajaxdict["medialink"] = folder_url + rfilename
+                        ajaxdict["medialink"] = medialink
                         response = dumps(ajaxdict)
                         result['status'] = 406
                         result['response'] = response
@@ -230,7 +269,7 @@ def license_compare_helper(request):
                     context_dict["Content-Type"] = "application/vnd.ms-excel"
                     context_dict['Content-Disposition'] = 'attachment; filename="{}"'.format(rfilename)
                     context_dict["type"] = "warning"
-                    context_dict["medialink"] = folder_url + rfilename
+                    context_dict["medialink"] = medialink
                     result['status'] = 406
                     result['context'] = context_dict
                     return result
@@ -576,19 +615,19 @@ def license_convert_helper(request):
             folder = f"{request.user}/{int(time())}"
             folder_path = os.path.join(settings.MEDIA_ROOT, folder)
             folder_url = urljoin(settings.MEDIA_URL, folder + '/')
-            option1 = request.POST["from_format"]
-            option2 = request.POST["to_format"]
+            option1 = request.POST.get("from_format", "")
+            option2 = request.POST.get("to_format", "")
             content_type = utils.formatToContentType(option2)
             allowed_exts = utils.ALLOWED_OUTPUT_EXTENSIONS.get(option2)
-            if "cfileformat" in request.POST :
-                cfileformat = request.POST["cfileformat"]
-            else :
-                cfileformat = utils.getFileFormat(option2)
+            raw_cfileformat = request.POST.get("cfileformat", "")
+            cfileformat = (
+                raw_cfileformat if raw_cfileformat != "" else utils.getFileFormat(option2)
+            )
             try:
                 if not allowed_exts or cfileformat not in allowed_exts:
                     raise ValueError("Invalid output file format.")
                 convertfile, out_path = _build_safe_output_path(
-                    folder_path, request.POST["cfilename"], cfileformat
+                    folder_path, request.POST.get("cfilename", ""), cfileformat
                 )
             except ValueError as ex:
                 msg = str(ex)
@@ -603,26 +642,27 @@ def license_convert_helper(request):
                 result['status'] = 400
                 result['context'] = context_dict
                 return result
+            fromFileFormat = serFileTypeEnum.valueOf(option1)
+            toFileFormat = serFileTypeEnum.valueOf(option2)
             myfile = request.FILES['file']
             fs = FileSystemStorage(location=folder_path, base_url=folder_url)
             filename = fs.save(utils.removeSpecialCharacters(myfile.name), myfile)
             local_path = fs.path(filename)
             result['uploaded_file'] = f"{folder}/{filename}"
-            fromFileFormat = serFileTypeEnum.valueOf(option1)
-            toFileFormat = serFileTypeEnum.valueOf(option2)
 
             # Call the Java function with parameters as list
             spdxConverter.convert(str(local_path), str(out_path), fromFileFormat, toFileFormat)
             warnings = verifyclass.verify(str(out_path), toFileFormat)
+            medialink = folder_url + quote(convertfile, safe="")
             if (len(warnings) == 0) :
                 # If no warnings raised
                 if utils.is_ajax(request):
-                    ajaxdict["medialink"] = folder_url + convertfile
+                    ajaxdict["medialink"] = medialink
                     response = dumps(ajaxdict)
                     result['response'] = response
                     return result
                 context_dict['Content-Disposition'] = 'attachment; filename="{}"'.format(convertfile)
-                context_dict["medialink"] = folder_url + convertfile
+                context_dict["medialink"] = medialink
                 context_dict["Content-Type"] = content_type
                 result['context'] = context_dict
                 result['status'] = 200
@@ -632,7 +672,7 @@ def license_convert_helper(request):
                     ajaxdict["type"] = "warning"
                     warnings = str(warnings)
                     ajaxdict["data"] = "The following warning(s) were raised by "+ myfile.name + ":<br />\n" + warnings.replace('\n', '<br />\n')
-                    ajaxdict["medialink"] = folder_url + convertfile
+                    ajaxdict["medialink"] = medialink
                     response = dumps(ajaxdict)
                     result['response'] = response
                     result['status'] = 406
@@ -641,7 +681,7 @@ def license_convert_helper(request):
                 context_dict["type"] = "warning"
                 context_dict['Content-Disposition'] = 'attachment; filename="{}"'.format(convertfile)
                 context_dict["Content-Type"] = content_type
-                context_dict["medialink"] = folder_url + convertfile
+                context_dict["medialink"] = medialink
                 result['context'] = context_dict
                 result['status'] = 406
                 return result
