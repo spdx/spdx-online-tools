@@ -166,7 +166,6 @@ class ConvertViewsTestCase(TestCase):
                 "",
                 "   ",
                 'a"b',
-                "a'b",
                 "a<b>c",
                 "a\r\nb",
                 "a\x00b",
@@ -216,13 +215,13 @@ class ConvertViewsTestCase(TestCase):
                 cases = (
                     (
                         {
-                            'cfilename': "out#1?v=2 100%",
+                            'cfilename': "out#1?v=2 100% O'Brien",
                             'cfileformat': "",
                             'from_format': "TAG",
                             'to_format': "RDFTTL",
                         },
                         "text/turtle",
-                        "/out%231%3Fv%3D2%20100%25.rdf.ttl",
+                        "/out%231%3Fv%3D2%20100%25%20O%27Brien.rdf.ttl",
                     ),
                     (
                         {
