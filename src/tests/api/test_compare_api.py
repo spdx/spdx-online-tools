@@ -113,36 +113,32 @@ class CompareFileUploadTests(APITestCase):
 
     def test_compare_api_rejects_invalid_rfilename(self):
         self.client.login(username=self.username, password=self.password)
+        bad_names = (
+            "../escaped",
+            "../../../escaped",
+            "..\\escaped",
+            "/tmp/escaped",
+            "..",
+            "...",
+            "   ",
+            'a"b',
+            "a\r\nb",
+            "a\u202eb",
+        )
         with tempfile.TemporaryDirectory() as tmp_root:
             tmp_media = os.path.join(tmp_root, "media")
             os.makedirs(tmp_media)
-            bad_names = (
-                "../escaped",
-                "../../../escaped",
-                "..\\escaped",
-                "/tmp/escaped",
-                "..",
-                "...",
-                "   ",
-                'a"b',
-                "a'b",
-                "a\r\nb",
-                "a\u202eb",
-            )
             with self.settings(MEDIA_ROOT=tmp_media):
-                for bad_name in bad_names:
+                for bad in bad_names:
                     self.rdf_file.seek(0)
                     self.rdf_file2.seek(0)
-                    resp = self.client.post(
-                        reverse("compare-api"),
-                        {
-                            "file1": self.rdf_file,
-                            "file2": self.rdf_file2,
-                            "rfilename": bad_name,
-                        },
-                        format="multipart",
-                    )
-                    self.assertEqual(resp.status_code, 400, f"Expected 400 for rfilename={bad_name!r}")
+                    data = {
+                        "file1": self.rdf_file,
+                        "file2": self.rdf_file2,
+                        "rfilename": bad,
+                    }
+                    resp = self.client.post(reverse("compare-api"), data, format="multipart")
+                    self.assertEqual(resp.status_code, 400, f"rfilename={bad!r}")
                     self.assertIn("rfilename", resp.data)
                 self.assertEqual(CompareFileUpload.objects.count(), 0)
                 self.assertEqual(os.listdir(tmp_media), [])

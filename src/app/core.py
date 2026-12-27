@@ -32,11 +32,26 @@ JAVA_ERROR_MSG = (
     "and include the error details below:\n"
 )
 
-_INVALID_FILENAME_CHARS = ('/', '\\', '"', "'", '<', '>')
+_INVALID_FILENAME_CHARS = (
+    '/',
+    '\\',
+    '"',
+    "'",
+    '<',
+    '>',
+)
 _BIDI_OVERRIDE_CHARS = frozenset((
-    '\u200e', '\u200f',
-    '\u202a', '\u202b', '\u202c', '\u202d', '\u202e',
-    '\u2066', '\u2067', '\u2068', '\u2069',
+    '\u200e',
+    '\u200f',
+    '\u202a',
+    '\u202b',
+    '\u202c',
+    '\u202d',
+    '\u202e',
+    '\u2066',
+    '\u2067',
+    '\u2068',
+    '\u2069',
 ))
 _MAX_FILENAME_BYTES = 255
 _INVALID_FILENAME_MSG = (
