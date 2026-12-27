@@ -5,8 +5,10 @@
 """This file contains the core logic used in the SPDX Online Tools' APP and API"""
 
 import os
+import unicodedata
 from contextlib import contextmanager
 from json import dumps
+from pathlib import Path
 from time import time
 from traceback import format_exc
 from urllib.parse import quote, urljoin
@@ -32,26 +34,13 @@ JAVA_ERROR_MSG = (
     "and include the error details below:\n"
 )
 
-_INVALID_FILENAME_CHARS = (
+_INVALID_FILENAME_CHARS = frozenset((
     '/',
     '\\',
     '"',
     "'",
     '<',
     '>',
-)
-_BIDI_OVERRIDE_CHARS = frozenset((
-    '\u200e',
-    '\u200f',
-    '\u202a',
-    '\u202b',
-    '\u202c',
-    '\u202d',
-    '\u202e',
-    '\u2066',
-    '\u2067',
-    '\u2068',
-    '\u2069',
 ))
 _MAX_FILENAME_BYTES = 255
 _INVALID_FILENAME_MSG = (
@@ -61,16 +50,10 @@ _INVALID_FILENAME_MSG = (
 
 
 def _has_unsafe_filename_chars(value):
-    for ch in value:
-        code = ord(ch)
-        if (
-            code < 32
-            or 0x7F <= code <= 0x9F
-            or ch in _INVALID_FILENAME_CHARS
-            or ch in _BIDI_OVERRIDE_CHARS
-        ):
-            return True
-    return False
+    return any(
+        ch in _INVALID_FILENAME_CHARS or unicodedata.category(ch)[0] == "C"
+        for ch in value
+    )
 
 
 def validate_output_base_name(base_name):
@@ -78,20 +61,18 @@ def validate_output_base_name(base_name):
     if not isinstance(base_name, str) or _has_unsafe_filename_chars(base_name):
         raise ValueError(_INVALID_FILENAME_MSG)
     base_name = base_name.strip()
-    if not base_name or not base_name.strip(".") or os.path.isabs(base_name):
-        raise ValueError(_INVALID_FILENAME_MSG)
-    if len(base_name.encode("utf-8")) > _MAX_FILENAME_BYTES:
+    if (
+        not base_name
+        or not base_name.strip(".")
+        or os.path.isabs(base_name)
+        or len(base_name.encode("utf-8")) > _MAX_FILENAME_BYTES
+    ):
         raise ValueError(_INVALID_FILENAME_MSG)
     return base_name
 
 
 def _build_safe_output_path(folder_path, base_name, extension):
-    """Validate an output filename and return (filename, abs_path) inside folder_path.
-
-    Raises ValueError if base_name or extension is empty, contains path
-    separators or unsafe characters, exceeds 255 UTF-8 bytes, or resolves
-    outside folder_path / MEDIA_ROOT.
-    """
+    """Validate an output filename and return (filename, abs_path) inside folder_path."""
     base_name = validate_output_base_name(base_name)
     if (
         not isinstance(extension, str)
@@ -102,17 +83,17 @@ def _build_safe_output_path(folder_path, base_name, extension):
     filename = base_name + extension
     if len(filename.encode("utf-8")) > _MAX_FILENAME_BYTES:
         raise ValueError(_INVALID_FILENAME_MSG)
-    media_root = os.path.realpath(settings.MEDIA_ROOT)
-    base_dir = os.path.realpath(folder_path)
-    out_path = os.path.realpath(os.path.join(base_dir, filename))
+    media_root = Path(settings.MEDIA_ROOT).resolve()
+    base_dir = Path(folder_path).resolve()
+    out_path = (base_dir / filename).resolve()
     if (
-        os.path.commonpath([media_root, base_dir]) != media_root
+        not base_dir.is_relative_to(media_root)
         or base_dir == media_root
         or out_path == base_dir
-        or os.path.dirname(out_path) != base_dir
+        or out_path.parent != base_dir
     ):
         raise ValueError(_INVALID_FILENAME_MSG)
-    return filename, out_path
+    return filename, str(out_path)
 
 
 def initialise_jpype():
