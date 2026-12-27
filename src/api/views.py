@@ -7,10 +7,8 @@
 from django.http import JsonResponse
 from rest_framework import serializers as drf_serializers, status
 from rest_framework.decorators import api_view, renderer_classes
-from rest_framework.parsers import FormParser, MultiPartParser
 from rest_framework.renderers import JSONRenderer
 from rest_framework.response import Response
-from rest_framework.viewsets import ModelViewSet
 
 from drf_spectacular.utils import OpenApiResponse, extend_schema, inline_serializer
 
@@ -48,32 +46,6 @@ TYPE_TO_URL = {
     NORMAL: settings.REPO_URL,
     TESTS: settings.DEV_REPO_URL,
 }
-
-
-
-# --- start /api2/ ViewSets -----
-
-class ValidateViewSet(ModelViewSet):
-    """Returns all validate API request"""
-    queryset = ValidateFileUpload.objects.all()
-    serializer_class = ValidateSerializerReturn
-    parser_classes = (MultiPartParser, FormParser,)
-
-
-class ConvertViewSet(ModelViewSet):
-    """Returns all convert API request"""
-    queryset = ConvertFileUpload.objects.all()
-    serializer_class = ConvertSerializerReturn
-    parser_classes = (MultiPartParser, FormParser,)
-
-
-class CompareViewSet(ModelViewSet):
-    """Returns all compare API request"""
-    queryset = CompareFileUpload.objects.all()
-    serializer_class = CompareSerializerReturn
-    parser_classes = (MultiPartParser, FormParser,)
-
-# --- end /api2/ ViewSets -----
 
 _FORMAT_CHOICES = ['TAG', 'RDFXML', 'RDFTTL', 'JSON', 'XML', 'YAML', 'XLS', 'XLSX', 'JSONLD']
 _FORMAT_HELP = (

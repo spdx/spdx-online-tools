@@ -50,7 +50,7 @@ class CompareFileUploadTests(APITestCase):
     def test_compare_api(self):
         # Access get without login
         resp1 = self.client.get(reverse("compare-api"))
-        self.assertEqual(resp1.status_code, 200)
+        self.assertEqual(resp1.status_code, 401)
         # Access get after login
         self.client.login(username=self.username, password=self.password)
         resp2 = self.client.get(reverse("compare-api"))
