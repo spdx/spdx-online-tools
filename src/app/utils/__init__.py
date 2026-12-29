@@ -488,19 +488,55 @@ def parseXmlString(xmlString):
     # Process license text
     try:
         texts = tree.findall('{http://www.spdx.org/license}license/{http://www.spdx.org/license}text')
-        if texts:
-            textElem = texts[0]
-            ET.register_namespace('', "http://www.spdx.org/license")
-            textStr = ET.tostring(textElem, encoding='unicode').strip()
-            if len(textStr) >= 49 and textStr[:42] == '<text xmlns="http://www.spdx.org/license">' and textStr[-7:] == '</text>':
-                textStr = textStr[42:-7].strip().replace('&lt;', '<').replace('&gt;', '>')
-            data['text'] = textStr.strip()
-        else:
-            data['text'] = ''
+        data['text'] = _extract_license_text(texts[0]) if texts else ''
     except Exception as e:
         logger.error("Error processing text: %s", e, exc_info=True)
         data['text'] = ''
     return data
+
+
+def _extract_license_text(elem):
+    """Extract plain text from an SPDX XML <text> element, preserving paragraphs."""
+    ns = "{http://www.spdx.org/license}"
+    parts = []
+
+    def _walk(node):
+        tag = node.tag[len(ns):] if node.tag.startswith(ns) else node.tag
+        if tag == "p":
+            txt = "".join(node.itertext()).strip()
+            if txt:
+                parts.append(txt)
+        elif tag == "item":
+            bullet = node.find(f"{ns}bullet")
+            bullet_txt = "".join(bullet.itertext()).strip() if bullet is not None else ""
+            paras = ["".join(p.itertext()).strip() for p in node.findall(f"{ns}p")]
+            paras = [p for p in paras if p]
+            if paras:
+                prefix = f"{bullet_txt} " if bullet_txt else ""
+                parts.append(prefix + "\n".join(paras))
+            else:
+                txt = "".join(node.itertext()).strip()
+                if txt:
+                    parts.append(txt)
+        elif tag == "list":
+            for child in node:
+                _walk(child)
+        elif tag in ("copyrightText", "titleText", "optional", "alt"):
+            txt = "".join(node.itertext()).strip()
+            if txt:
+                parts.append(txt)
+        elif tag == "br":
+            parts.append("")
+        else:
+            if node.text and node.text.strip():
+                parts.append(node.text.strip())
+            for child in node:
+                _walk(child)
+                if child.tail and child.tail.strip():
+                    parts.append(child.tail.strip())
+
+    _walk(elem)
+    return "\n\n".join(parts)
 
 
 def clean(text):
@@ -699,23 +735,22 @@ def check_spdx_license(licenseText):
     return matchedLicenseIds, matchType, matches
 
 
+ALLOWED_OUTPUT_EXTENSIONS = {
+    "TAG": (".spdx",),
+    "RDFXML": (".rdf.xml", ".rdf"),
+    "RDFTTL": (".rdf.ttl", ".ttl"),
+    "JSON": (".json",),
+    "JSONLD": (".spdx3.json", ".jsonld"),
+    "YAML": (".yaml", ".yml"),
+    "XML": (".xml",),
+    "XLS": (".xls",),
+    "XLSX": (".xlsx",),
+}
+
+
 def getFileFormat(to_format):
-    if (to_format=="TAG"):
-        return ".spdx"
-    elif (to_format=="RDFXML"):
-        return ".rdf.xml"
-    elif (to_format=="XLS"):
-        return ".xls"
-    elif (to_format=="XLSX"):
-        return ".xlsx"
-    elif (to_format=="JSON"):
-        return ".json"
-    elif (to_format=="YAML"):
-        return ".yaml"
-    elif (to_format=="XML"):
-        return ".xml"
-    else :
-        return ".invalid"
+    exts = ALLOWED_OUTPUT_EXTENSIONS.get(to_format)
+    return exts[0] if exts else ".invalid"
 
 
 def formatToContentType(to_format):
@@ -723,6 +758,8 @@ def formatToContentType(to_format):
         return "text/tag-value"
     elif (to_format=="RDFXML"):
         return "application/rdf+xml"
+    elif (to_format=="RDFTTL"):
+        return "text/turtle"
     elif (to_format=="XLS"):
         return "application/vnd.ms-excel"
     elif (to_format=="XLSX"):
