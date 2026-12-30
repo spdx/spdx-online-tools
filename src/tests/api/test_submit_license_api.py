@@ -83,7 +83,7 @@ class SubmitLicenseModelsTests(APITestCase):
     def test_submitlicense_api(self):
         # Access submit license api get request without login
         resp1 = self.client.get(reverse("submit_license-api"), follow=True, secure=True)
-        self.assertEqual(resp1.status_code, 200)
+        self.assertEqual(resp1.status_code, 401)
         # Access get after login
         app = Application.objects.get(name="Owner")
         token = generate_token()
@@ -114,6 +114,7 @@ class SubmitLicenseModelsTests(APITestCase):
         self.assertEqual(self.xml, xml)
 
     def test_submitlicense_api_with_invalid_code(self):
+        self.client.login(username=self.username, password=self.password)
         # Post submit license API with empty authentication code
         resp3 = self.client.post(
             reverse("submit_license-api"),
@@ -201,6 +202,7 @@ class SubmitLicenseModelsTests(APITestCase):
         self.assertEqual(resp7.data["owner"], userID)
 
     def test_submitlicense_api_with_invalid_fields(self):
+        self.client.login(username=self.username, password=self.password)
         # Test for invalid serializer
         resp8 = self.client.post(reverse("submit_license-api"), {}, format="multipart")
         self.assertEqual(resp8.status_code, 400)
