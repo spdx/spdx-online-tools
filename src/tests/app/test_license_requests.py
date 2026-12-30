@@ -80,6 +80,49 @@ class LicenseRequestsViewsTestCase(TestCase):
         self.assertContains(resp, "https://github.com/spdx/license-list-XML/issues/42")
         self.assertContains(resp, "#42")
 
+    def test_license_information_escapes_html_in_text(self):
+        """GET license information renders plain text without leaking XML tags or scripts."""
+        raw_text = "Copyright <jane@example.com> & Co.\n\n1. Clause one\n\n<script>alert(1)</script>"
+        xml = generateLicenseXml(
+            False,
+            "Test-XSS",
+            "Test XSS License",
+            "",
+            [],
+            "",
+            "",
+            raw_text,
+        )
+        license_obj = LicenseRequest.objects.create(
+            fullname="Test XSS License",
+            shortIdentifier="Test-XSS",
+            xml=xml,
+        )
+        resp = self.client.get(reverse("license-information", args=(license_obj.id,)), secure=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "<script>alert(1)</script>")
+        self.assertNotContains(resp, "&lt;p&gt;")
+        self.assertNotContains(resp, "&amp;amp;")
+        self.assertContains(resp, "Copyright &lt;jane@example.com&gt; &amp; Co.")
+        self.assertContains(resp, "1. Clause one")
+        self.assertContains(resp, "&lt;script&gt;alert(1)&lt;/script&gt;")
+
+        # Raw/unescaped <script> element stored directly in XML must also never execute
+        raw_xml = (
+            '<SPDXLicenseCollection xmlns="http://www.spdx.org/license">'
+            '<license isOsiApproved="false" licenseId="Raw-XSS" name="Raw XSS">'
+            '<text><p><script>alert(1)</script></p></text>'
+            '</license></SPDXLicenseCollection>'
+        )
+        raw_obj = LicenseRequest.objects.create(
+            fullname="Raw XSS",
+            shortIdentifier="Raw-XSS",
+            xml=raw_xml,
+        )
+        resp2 = self.client.get(reverse("license-information", args=(raw_obj.id,)), secure=True)
+        self.assertEqual(resp2.status_code, 200)
+        self.assertNotContains(resp2, "<script>alert(1)</script>")
+
 
 class ArchiveLicenseRequestsViewsTestCase(TestCase):
 
