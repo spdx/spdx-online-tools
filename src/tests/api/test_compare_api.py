@@ -137,7 +137,9 @@ class CompareFileUploadTests(APITestCase):
                         "file2": self.rdf_file2,
                         "rfilename": bad,
                     }
-                    resp = self.client.post(reverse("compare-api"), data, format="multipart")
+                    resp = self.client.post(
+                        reverse("compare-api"), data, format="multipart"
+                    )
                     self.assertEqual(resp.status_code, 400, f"rfilename={bad!r}")
                     self.assertIn("rfilename", resp.data)
                 self.assertEqual(CompareFileUpload.objects.count(), 0)

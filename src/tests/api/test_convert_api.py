@@ -252,7 +252,9 @@ class ConvertFileUploadTests(APITestCase):
                         "to_format": self.rdf,
                         "cfilename": bad,
                     }
-                    resp = self.client.post(reverse("convert-api"), data, format="multipart")
+                    resp = self.client.post(
+                        reverse("convert-api"), data, format="multipart"
+                    )
                     self.assertEqual(resp.status_code, 400, f"cfilename={bad!r}")
                     self.assertIn("cfilename", resp.data)
                 self.assertEqual(ConvertFileUpload.objects.count(), 0)
