@@ -515,16 +515,27 @@ def _extract_license_text(elem):
                 parts.append(txt)
         elif tag == "item":
             bullet = node.find(f"{ns}bullet")
-            bullet_txt = "".join(bullet.itertext()).strip() if bullet is not None else ""
-            paras = ["".join(p.itertext()).strip() for p in node.findall(f"{ns}p")]
-            paras = [p for p in paras if p]
-            if paras:
-                prefix = f"{bullet_txt} " if bullet_txt else ""
-                parts.append(prefix + "\n".join(paras))
-            else:
-                txt = "".join(node.itertext()).strip()
-                if txt:
-                    parts.append(txt)
+            prefix = "".join(bullet.itertext()).strip() if bullet is not None else ""
+            lines = []
+
+            def _flush():
+                nonlocal prefix
+                txt = "\n".join(line for line in lines if line)
+                lines.clear()
+                if txt or prefix:
+                    parts.append(f"{prefix} {txt}".strip())
+                prefix = ""
+
+            # Keep every child, in order: sub-clauses are lists inside the item
+            lines.append((node.text or "").strip())
+            for child in node:
+                if child.tag in (f"{ns}list", f"{ns}item"):
+                    _flush()
+                    _walk(child)
+                elif child is not bullet:
+                    lines.append("".join(child.itertext()).strip())
+                lines.append((child.tail or "").strip())
+            _flush()
         elif tag == "list":
             for child in node:
                 _walk(child)
