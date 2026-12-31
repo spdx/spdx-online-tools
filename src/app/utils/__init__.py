@@ -1,5 +1,6 @@
 # SPDX-FileCopyrightText: 2018 Tushar Mittal
 # SPDX-FileCopyrightText: 2025-present SPDX Contributors
+# SPDX-FileType: SOURCE
 # SPDX-License-Identifier: Apache-2.0
 
 import base64
@@ -9,7 +10,7 @@ import logging
 import re
 import xml.etree.cElementTree as ET
 
-import redis
+import valkey
 import requests
 from django.conf import settings
 from spdx_license_matcher.build_licenses import build_spdx_licenses
@@ -19,7 +20,7 @@ from spdx_license_matcher.computation import (checkTextStandardLicense,
 
 from app.models import User, UserID, LicenseRequest
 
-from src.secret import getRedisHost
+from config.secret import getValkeyHost
 
 NORMAL = "normal"
 TESTS = "tests"
@@ -45,8 +46,9 @@ def licenseNamespaceUtils():
     "licenseListRepoUrl": "https://github.com/spdx/license-list-data",
     "internetConnectionUrl": "www.google.com",
     }
+
 def checkPermission(user):
-    """ Getting user info for submitting github issue """
+    # Getting user info for submitting GitHub issue
     github_login = user.social_auth.get(provider='github')
     token = github_login.extra_data["access_token"]
     username = github_login.extra_data["login"]
@@ -58,10 +60,10 @@ def checkPermission(user):
         return False
     
 def utilForPullRequestFileCheckIfExists(file_url, headers, body, username, commit_url):
-    """ Check if file already exists """
+    """Check if file already exists"""
     response = requests.get(file_url, headers=headers)
     if response.status_code == 200:
-        """ Creating Commit by updating the file """
+        # Creating commit by updating the file
         data = json.loads(response.text)
         file_sha = data["sha"]
         body["sha"] = file_sha
@@ -89,14 +91,26 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
         "Content-Type":"application/json",
     }
 
-    """ Making a fork """
-
+    # Making a fork
+    #
+    # A user's fork is not guaranteed to be named after the upstream repo:
+    # GitHub itself renames it (appending "-1", "-2", ...) whenever the
+    # default name already exists in that user's account, and a user can
+    # rename it manually afterwards. Every subsequent call below addresses
+    # "repos/{username}/{fork_repo_name}/...", so fork_repo_name MUST come
+    # from the fork's actual "name" as reported by the GitHub API, never
+    # from settings.NAMESPACE_REPO_NAME/LICENSE_REPO_NAME (those only name
+    # the upstream repo). See https://github.com/spdx/spdx-online-tools/issues/430
     fork_url = "{0}/forks".format(TYPE_TO_URL_NAMESPACE[NORMAL] if is_ns else TYPE_TO_URL_LICENSE[NORMAL])
     response = requests.get(fork_url, headers=headers)
     data = json.loads(response.text)
-    forks = [fork["owner"]["login"] for fork in data]
-    if username not in forks:
-        """ If user has not forked the repo """
+    fork_repo_name = None
+    for fork in data:
+        if fork["owner"]["login"] == username:
+            fork_repo_name = fork["name"]
+            break
+    if fork_repo_name is None:
+        # If user has not forked the repo
         response = requests.post(fork_url, headers=headers)
         if response.status_code != 202:
             logger.error("[Pull Request] Error occured while creating fork, for {0} user. {1}".format(username, response.text))
@@ -104,9 +118,10 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
                 "type":"error",
                 "message":"Error occured while creating a fork of the repo. Please try again later or contact the SPDX Team."
             }
+        fork_repo_name = json.loads(response.text)["name"]
     else:
         if(updateUpstream=="true"):
-            """ If user wants to update the forked repo with upstream main """
+            # If user wants to update the forked repo with upstream main
             update_url = "{0}/git/refs/heads/main".format(TYPE_TO_URL_NAMESPACE[NORMAL] if is_ns else TYPE_TO_URL_LICENSE[NORMAL])
             response = requests.get(update_url, headers=headers)
             data = json.loads(response.text)
@@ -115,7 +130,7 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
                 "sha":sha,
                 "force": True
             }
-            update_url = "{0}repos/{1}/{2}/git/refs/heads/main".format(url, username, settings.NAMESPACE_REPO_NAME if is_ns else settings.LICENSE_REPO_NAME)
+            update_url = "{0}repos/{1}/{2}/git/refs/heads/main".format(url, username, fork_repo_name)
             response = requests.patch(update_url, headers=headers, data=json.dumps(body))
             if response.status_code!=200:
                 logger.error("[Pull Request] Error occured while updating fork, for {0} user. {1}".format(username, response.text))
@@ -125,8 +140,8 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
                 }
 
 
-    """ Getting ref of main branch """
-    ref_url = "{0}repos/{1}/{2}/git/refs/heads/main".format(url, username, settings.NAMESPACE_REPO_NAME if is_ns else settings.LICENSE_REPO_NAME)
+    # Getting ref of main branch
+    ref_url = "{0}repos/{1}/{2}/git/refs/heads/main".format(url, username, fork_repo_name)
     response = requests.get(ref_url, headers=headers)
     if response.status_code != 200:
         logger.error("[Pull Request] Error occured while getting ref of main branch, for {0} user. {1}".format(username, response.text))
@@ -137,8 +152,8 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
     data = json.loads(response.text)
     sha = str(data["object"]["sha"])
 
-    """ Getting names of all branches """
-    branch_url = url + "repos/{0}/{1}/branches".format(username, settings.NAMESPACE_REPO_NAME if is_ns else settings.LICENSE_REPO_NAME)
+    # Getting names of all branches
+    branch_url = url + "repos/{0}/{1}/branches".format(username, fork_repo_name)
     response = requests.get(branch_url, headers=headers)
     if response.status_code != 200:
         logger.error("[Pull Request] Error occured while getting branch names, for {0} user. {1}".format(username, response.text))
@@ -149,7 +164,7 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
     data = json.loads(response.text)
     branch_names = [i["name"] for i in data]
 
-    """ Creating branch """
+    # Creating branch
     if branchName in branch_names:
         count=1
         while True:
@@ -158,7 +173,7 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
             else:
                 branchName = branchName+str(count)
                 break
-    create_branch_url = "{0}repos/{1}/{2}/git/refs".format(url, username, settings.NAMESPACE_REPO_NAME if is_ns else settings.LICENSE_REPO_NAME)
+    create_branch_url = "{0}repos/{1}/{2}/git/refs".format(url, username, fork_repo_name)
     body = {
         "ref":"refs/heads/{0}".format(branchName),
         "sha":sha,
@@ -173,7 +188,7 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
     data = json.loads(response.text)
     branch_sha = data["object"]["sha"]
 
-    """ Creating Commit """
+    # Creating commit
     if fileName[-4:] == ".xml":
         fileName = fileName[:-4]
     if isException:
@@ -183,10 +198,10 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
         textFileName = fileName + ".txt"
         fileName += ".xml"
     if isException:
-        commit_url = "{0}repos/{1}/{2}/contents/src/exceptions/{3}".format(url, username, settings.NAMESPACE_REPO_NAME if is_ns else settings.LICENSE_REPO_NAME, fileName)
+        commit_url = "{0}repos/{1}/{2}/contents/src/exceptions/{3}".format(url, username, fork_repo_name, fileName)
     else:
-        commit_url = "{0}repos/{1}/{2}/contents/src/{3}".format(url, username, settings.NAMESPACE_REPO_NAME if is_ns else settings.LICENSE_REPO_NAME, fileName)        
-    text_commit_url = "{0}repos/{1}/{2}/contents/test/simpleTestForGenerator/{3}".format(url, username, settings.NAMESPACE_REPO_NAME if is_ns else settings.LICENSE_REPO_NAME, textFileName)
+        commit_url = "{0}repos/{1}/{2}/contents/src/{3}".format(url, username, fork_repo_name, fileName)
+    text_commit_url = "{0}repos/{1}/{2}/contents/test/simpleTestForGenerator/{3}".format(url, username, fork_repo_name, textFileName)
     xmlText = xmlText.encode('utf-8')
     fileContent = base64.b64encode(xmlText).decode()
     plainText = plainText.encode('utf-8')
@@ -203,7 +218,7 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
         "content":textFileContent,
         "branch":branchName,
     }
-    """ Check if file already exists """
+    # Check if file already exists
     if isException:
         file_url = "{0}/contents/src/exceptions/{1}".format(TYPE_TO_URL_NAMESPACE[NORMAL] if is_ns else TYPE_TO_URL_LICENSE[NORMAL], fileName)
     else:
@@ -212,7 +227,7 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
     text_file_url = "{0}/contents/test/simpleTestForGenerator/{1}".format(TYPE_TO_URL_NAMESPACE[NORMAL] if is_ns else TYPE_TO_URL_LICENSE[NORMAL], textFileName)
     text_response = utilForPullRequestFileCheckIfExists(text_file_url, headers, text_file_body, username, text_commit_url)
 
-    """ Making Pull Request """
+    # Making pull request
     pr_url = "{0}/pulls".format(TYPE_TO_URL_NAMESPACE[NORMAL] if is_ns else TYPE_TO_URL_LICENSE[NORMAL])
     body = {
         "title": prTitle,
@@ -234,7 +249,7 @@ def makePullRequest(username, token, branchName, updateUpstream, fileName, commi
 }
 
 def save_profile(backend, user, response, *args, **kwargs):
-    """ Pipeline for saving user's info in UserID model when register using GitHub """
+    """Pipeline for saving user's info in UserID model when register using GitHub"""
     if backend.name == 'github':
         try:
             profile = UserID()
@@ -250,7 +265,7 @@ def save_profile(backend, user, response, *args, **kwargs):
             logger.error("Error saving profile: %s", e, exc_info=True)
 
 def check_license_name(name):
-    """ Check if a license name exists """
+    """Check if a license name exists"""
     license_json = "https://raw.githubusercontent.com/spdx/license-list-data/main/json/licenses.json"
     data = requests.get(license_json).text
     data = json.loads(data)
@@ -263,7 +278,7 @@ def check_license_name(name):
             url+=license["licenseId"]
             return [url, license["licenseId"]]
 
-    """ Check if an exception name exists """
+    # Check if an exception name exists
     exceptions_json = "https://raw.githubusercontent.com/spdx/license-list-data/main/json/exceptions.json"
     data = requests.get(exceptions_json).text
     data = json.loads(data)
@@ -282,7 +297,7 @@ def check_license_name(name):
 def isConnected():
     import requests
     try:
-        response = requests.get("http://www.google.com")
+        _ = requests.get("http://www.google.com")
         return True
     except requests.ConnectionError:
         return False
@@ -326,7 +341,7 @@ def licenseExists(namespace, namespaceId, token):
 
 
 def createLicenseNamespaceIssue(licenseNamespace, token, urlType):
-    """ View for creating an GitbHub issue
+    """View for creating an GitbHub issue
     when submitting a new license namespace
     """
     body = "**1.** License namespace: {0}\n**2.** Short identifier: {1}\n **3.** License author or steward: {2}\n**4.** Description: {3}\n **5.** Submitter name: {4}\n **6.** SPDX doc URL:  {5}\n **7.** Submitter email: {6}\n **8.** License list URL: {7}\n **9.** GitHub repo URL: {8}".format(licenseNamespace.namespace, licenseNamespace.shortIdentifier, licenseNamespace.licenseAuthorName, licenseNamespace.description, licenseNamespace.fullname, licenseNamespace.url, licenseNamespace.userEmail, licenseNamespace.license_list_url, licenseNamespace.github_repo_url)
@@ -338,9 +353,23 @@ def createLicenseNamespaceIssue(licenseNamespace, token, urlType):
     return r.status_code
 
 
-
-def createIssue(licenseAuthorName, licenseName, licenseIdentifier, licenseComments, licenseSourceUrls, licenseHeader, licenseOsi, licenseExamples, licenseRequestUrl, token, urlType, matchId=None, diffUrl=None, msg=None):
-    """ View for creating an GitHub issue
+def createIssue(
+        licenseAuthorName,
+        licenseName,
+        licenseIdentifier,
+        licenseComments,
+        licenseSourceUrls,
+        licenseHeader,
+        licenseOsi,
+        licenseExamples,
+        licenseRequestUrl,
+        token,
+        urlType,
+        matchId=None,
+        diffUrl=None,
+        msg=None,
+    ):
+    """View for creating an GitHub issue
     when submitting a new license request
     """
     licenseUrls = ""
@@ -349,14 +378,14 @@ def createIssue(licenseAuthorName, licenseName, licenseIdentifier, licenseCommen
         for i in range(1, len(licenseSourceUrls)):
             licenseUrls += ', '
             licenseUrls += licenseSourceUrls[i]
-            
+
     licenseExampleUrls = ""
     if licenseExamples != None and len(licenseExamples) > 0:
         licenseExampleUrls = licenseExamples[0]
         for i in range(1, len(licenseExamples)):
             licenseExampleUrls += ', '
             licenseExampleUrls += licenseExamples[i]
-  
+
     body = "**1.** License name: {0}\n**2.** Short identifier: {1}\n**3.** License author or steward: {2}\n**4.** Comments: {3}\n**5.** License request Url: {4}\n**6.** URL(s): {5}\n**7.** OSI status: {6}\n**8.** Example projects: {7}".format(licenseName, licenseIdentifier, licenseAuthorName, licenseComments, licenseRequestUrl, licenseUrls, licenseOsi, licenseExampleUrls)
     if diffUrl:
         body = body + "\n**8.** License text diff: {0}".format(diffUrl)
@@ -379,19 +408,20 @@ def createIssue(licenseAuthorName, licenseName, licenseIdentifier, licenseCommen
             response_json = r.json()
         except ValueError:
             # Handle JSON parsing error
-            return None, None
-            
+            return status_code, None, ""
 
+    issue_html_url = ""
     if status_code in [200, 201] and "number" in response_json:
         issue_id = response_json["number"]
+        issue_html_url = response_json.get("html_url", "")
     else:
         issue_id = None
 
-    return status_code, issue_id
+    return status_code, issue_id, issue_html_url
 
 
 def postToGithub(message, encodedContent, filename):
-    """ Function to create a new file on with encodedContent
+    """Function to create a new file on with encodedContent
     """
     token = settings.DIFF_REPO_GIT_TOKEN
     repo = settings.DIFF_REPO_WITH_OWNER
@@ -407,8 +437,9 @@ def removeSpecialCharacters(filename):
 
 
 def parseXmlString(xmlString):
-    """ View for generating a spdx license xml
-    returns a dictionary with the xmlString license fields values
+    """View for generating an SPDX license XML.
+
+    Returns a dictionary with the xmlString license fields values
     """
     data = {}
     try:
@@ -487,7 +518,7 @@ def parseXmlString(xmlString):
 
 
 def clean(text):
-    """ Clean the XML tags from license text after parsing the XML string.
+    """Clean the XML tags from license text after parsing the XML string.
     """
     tags = re.compile('<.*?>')
     cleanedText = re.sub(tags, '', text)
@@ -495,7 +526,7 @@ def clean(text):
 
 
 def get_rejected_licenses_issues(urlType):
-    """ Get all the issues that are already rejected by the legal team.
+    """Get all the issues that are already rejected by the legal team.
     """
     payload = {'state': 'closed', 'labels': 'new license/exception: Not Accepted'}
     url = TYPE_TO_URL_LICENSE[urlType] + '/issues'
@@ -505,7 +536,8 @@ def get_rejected_licenses_issues(urlType):
 
 
 def get_yet_not_approved_licenses_issues(urlType):
-    """ Get all the issues that are yet to be approved by the legal team by sorting them with labels.
+    """Get all the issues that are yet to be approved by the legal team
+    by sorting them with labels.
     """
     payload = {'state': 'open', 'labels': 'new license/exception request'}
     url = TYPE_TO_URL_LICENSE[urlType] + '/issues'
@@ -523,8 +555,8 @@ def get_yet_not_approved_licenses_issues(urlType):
 
 
 def get_license_data(issues):
-    """ Get license data returns a dictionary with key as license IDs and value as the
-    corresponding license text of these IDs.
+    """Get license data returns a dictionary with key as license IDs and value
+    as the corresponding license text of these IDs.
     """
     licenseIds = []
     licenseTexts = []
@@ -548,7 +580,9 @@ def get_license_data(issues):
 
 
 def get_issue_url_by_id(licenseId, issues):
-    """ Get the github issue url of the license by license ID and the issues instance.
+    """Get the GitHub issue URL of the license by license ID and
+    the issues instance.
+
     Returns None if no matching issue is found.
     """
     matching_urls = [issue.get('html_url') for issue in issues if issue.get('pull_request') is None if licenseId in issue.get('title', '')]
@@ -559,9 +593,10 @@ def get_issue_url_by_id(licenseId, issues):
 
 
 def check_new_licenses_and_rejected_licenses(inputLicenseText, urlType):
-    """ Check  if the license text matches with that of a license that is either
+    """Check if the license text matches with that of a license that is either
     a not yet approved license or a rejected license.
-    returns the close matches of license text along with the license issue URL.
+
+    Returns the close matches of license text along with the license issue URL.
     """
     issues = get_rejected_licenses_issues(urlType)
     issues.extend(get_yet_not_approved_licenses_issues(urlType))
@@ -593,7 +628,7 @@ def _parse_version(v: str) -> tuple[int, ...]:
 
 
 def _write_license_db_metadata(
-    r_meta: "redis.StrictRedis[bytes]", version: str, release_date: str
+    r_meta: "valkey.StrictRedis[bytes]", version: str, release_date: str
 ) -> None:
     """Writes license list metadata to the database to track data freshness."""
     r_meta.set(
@@ -607,7 +642,7 @@ def _write_license_db_metadata(
 
 
 def _ensure_license_db_current(
-    r: "redis.StrictRedis[bytes]", r_meta: "redis.StrictRedis[bytes]"
+    r: "valkey.StrictRedis[bytes]", r_meta: "valkey.StrictRedis[bytes]"
 ) -> None:
     """Rebuild the license db when needed and keep metadata in sync."""
     metadata_complete = (
@@ -652,8 +687,8 @@ def _ensure_license_db_current(
 def check_spdx_license(licenseText):
     """Check the license text against the SPDX License List.
     """
-    r = redis.StrictRedis(host=getRedisHost(), port=6379, db=0)
-    r_meta = redis.StrictRedis(host=getRedisHost(), port=6379, db=1)
+    r = valkey.StrictRedis(host=getValkeyHost(), port=6379, db=0, protocol=2)
+    r_meta = valkey.StrictRedis(host=getValkeyHost(), port=6379, db=1, protocol=2)
     _ensure_license_db_current(r, r_meta)
 
     spdxLicenseIds = list(r.keys())

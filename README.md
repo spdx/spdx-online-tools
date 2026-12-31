@@ -28,7 +28,7 @@ in the [wiki][gsoc2017].
 
 ## Requirements
 
-* Python 3.10+
+* Python 3.12+
 * Java 17+
 
 ## Installation
@@ -68,50 +68,52 @@ in the [wiki][gsoc2017].
     ```
 
 6. (Optional) If you want to use the license submittal feature or check license feature, follow the below step(s):
-    * Install Redis server on your local machine.
+    * Install Valkey server on your local machine.
 
         **For Linux users**
 
-        * Use the command `sudo apt-get install redis-server` to install the Redis server.
+        * Use the command `sudo apt-get install valkey-server` to install the Valkey server.
 
         **For Mac users**
 
-        * Install the Redis by running the command
+        * Install Valkey by running the command
 
             ```bash
-            brew install redis
+            brew install valkey
             ```
 
-        * If you want to run Redis whenever your computer starts, run
+        * If you want to run Valkey whenever your computer starts, run
 
             ```bash
-            brew services start redis
+            brew services start valkey
             ```
 
-        * To test if the Redis is working, run
+        * To test if Valkey is working, run
 
             ```bash
-            redis-cli ping
+            valkey-cli ping
             ```
 
             If it returns `PONG` then you are good to go.
 
-        * To stop the Redis server, run
+        * To stop the Valkey server, run
 
             ```bash
-            brew services stop redis
+            brew services stop valkey
             ```
 
         **For Windows users**
 
-        * Download the Redis server from
-          <https://github.com/microsoftarchive/redis/releases> and install it.
+        * Valkey is not officially supported natively on Windows, but can be run using [Windows Subsystem for Linux (WSL)](https://valkey.io/topics/installation/#windows):
+            * Install WSL2 (e.g., `wsl --install`) with a Linux distribution such as Ubuntu.
+            * In the WSL terminal, install Valkey using the package manager (e.g., `sudo apt-get install valkey-server`) or from source following the [Valkey installation guide](https://valkey.io/topics/installation/#windows).
+            * Start the Valkey service in WSL and test with `valkey-cli ping`.
 
-    * Make sure Redis server is running and keep it running until you are done using the license submittal or check license feature.
+    * Make sure Valkey server is running and keep it running until you are done using the license submittal or check license feature.
 
-        *The Redis is used to store the license text of license present on the SPDX License List. For the very first time it may take a while to build the license on the Redis server.*
+        *Valkey is used to store the license text of licenses present on the SPDX License List. For the very first time it may take a while to build the license on the Valkey server.*
 
-        *SPDX License Matcher matches the license text input by the user(via license submittal form) against the data present on the Redis to find for duplicate and near matches.*
+        *SPDX License Matcher matches the license text input by the user (via license submittal form) against the data present in Valkey to check for duplicate and near matches.*
 
 7. Start the application.
 
@@ -125,11 +127,26 @@ in the [wiki][gsoc2017].
 
 ## How to Run Tests
 
-Run all tests in the `api` and `app` directories:
+Tests live under `src/tests/`, split into an `api` package and an `app`
+package (mirrored by CI as two workflows, `test-api.yml` and `test-app.yml`).
+
+Run everything:
 
 ```bash
-python src/manage.py test api app
+python src/manage.py test tests
 ```
+
+Run only the API or only the app tests (as CI does):
+
+```bash
+python src/manage.py test tests.api
+python src/manage.py test tests.app
+```
+
+Some tests are gated and skip automatically when their dependency isn't
+available: Valkey-backed API tests need a local Valkey server (see step 6
+above), and `@tag("selenium")` app tests need a Firefox or Chrome browser
+on `PATH`.
 
 ## Running with Docker
 
@@ -159,9 +176,9 @@ see the [README-PRODUCTION.md](README-PRODUCTION.md) file.
 
 ## GitHub Developer Sensitive Data
 
-The `src/src/settings.py` file uses sensitive data to work with the GitHub API. For that reason, sensitive data is maintained as environment variables. Due to that lack of data, some features of SPDX Online Tools and its API won't be able to run as they require the user credentials in order to access the GitHub API. So, the user is supposed to either maintain a `.env` file in the `src/src/` folder or create environment variables in their OSes with their credentials in order to ensure proper functioning of the tool.
+The `src/config/settings.py` file uses sensitive data to work with the GitHub API. For that reason, sensitive data is maintained as environment variables. Due to that lack of data, some features of SPDX Online Tools and its API won't be able to run as they require the user credentials in order to access the GitHub API. So, the user is supposed to either maintain a `.env` file in the `src/config/` folder or create environment variables in their OSes with their credentials in order to ensure proper functioning of the tool.
 
-The `src/src/secret.py` file contains the following lines along with some methods required to run the tests properly. These include:
+The `src/config/secret.py` file contains the following lines along with some methods required to run the tests properly. These include:
 
 ```python
 def getGithubKey():
@@ -246,7 +263,7 @@ can be found in the [wiki][rest-api].
 
     * Go to admin page and login(if you don't have an admin account then create one using `python src/manage.py createsuperuser`).
     * Create a new application by going to the `Applications` section.
-    * Copy the client ID and client secret of the app and paste it in `src/src/secret.py` file under getOauthToolKitAppID and secret and fill the other details of the app as follows:
+    * Copy the client ID and client secret of the app and paste it in `src/config/secret.py` file under getOauthToolKitAppID and secret and fill the other details of the app as follows:
         * `User`: `<admin you created>`
         * `client type`: `confidential`
         * `authorization grant type`: `resource owner password based`
@@ -255,7 +272,7 @@ can be found in the [wiki][rest-api].
 
    **Authorize OAuth app with GitHub to get code and send a request to the license submittal API**
 
-    * Visit `http://github.com/login/oauth/authorize/?client_id=<github-client-id>` it will then redirect you to a URL, copy the `code` query string present in the URL and send it via curl command if you want to use the API. If you want to run tests and test the API then paste the `code` in the `src/src/secret.py` file in the `getAuthCode` method.
+    * Visit `http://github.com/login/oauth/authorize/?client_id=<github-client-id>` it will then redirect you to a URL, copy the `code` query string present in the URL and send it via curl command if you want to use the API. If you want to run tests and test the API then paste the `code` in the `src/config/secret.py` file in the `getAuthCode` method.
 
         **Note** You can only use your code once. If you want to use the license submittal API again, you can generate a new code by following the above point. The code is valid for 10 minutes only.
 
@@ -264,6 +281,29 @@ can be found in the [wiki][rest-api].
         ```bash
         curl -X POST http://localhost:8000/api/submit_license/ -F 'fullname=<your-fullname>' -F 'shortIdentifier=<your-identifier>' -F 'licenseAuthorName=<license-author>' -F 'userEmail=<your-email>' -F 'text=<text>' -F 'osiApproved=<osi>' -F 'sourceUrl=<url>' -F 'code=<your-code-here>'
         ```
+
+## Developer notes
+
+### Redis serialization protocol version
+
+All `valkey.StrictRedis(...)` connections in this codebase explicitly
+pass `protocol=2` (RESP2) instead of relying on the client's default.
+RESP2 is chosen for backward compatibility.
+The serialization protocol version ensures consistent behavior across servers,
+as mismatches can fail silently with features like "check license" returning
+"no license found," with no error or warning in the logs.
+
+See [issue #712](https://github.com/spdx/spdx-online-tools/issues/712)
+and the fixes in
+[PR #713](https://github.com/spdx/spdx-online-tools/pull/713) and
+[PR #716](https://github.com/spdx/spdx-online-tools/pull/716).
+
+When adding any new `valkey.StrictRedis(...)` call, always include
+`protocol=2` to avoid reintroducing this issue.
+
+More details at [serialization protocol specification][RESP].
+
+[RESP]: https://valkey.io/topics/protocol/
 
 ## Dependencies
 

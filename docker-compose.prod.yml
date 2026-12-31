@@ -1,7 +1,7 @@
 services:
   nginx:
     container_name: nginx_prod
-    image: nginx:1.29-alpine
+    image: nginx:1.31-alpine
     restart: always
     ports:
       - 80:80
@@ -27,7 +27,7 @@ services:
 
   postgres:
     container_name: container-pg
-    image: postgres:18-alpine
+    image: postgres:19-alpine
     ports:
       - "5432:5432"
     env_file: spdx-prod.env
@@ -40,7 +40,7 @@ services:
     build:
       context: ./
       dockerfile: dockerfile.prod
-    image: 410487266669.dkr.ecr.us-west-2.amazonaws.com/spdx/online-tools:1.4.1
+    image: 410487266669.dkr.ecr.us-west-2.amazonaws.com/spdx/online-tools:1.5.0
     expose:
       - 8000
     volumes:
@@ -51,17 +51,18 @@ services:
     environment:
       - PYTHONDONTWRITEBYTECODE=1
       - PYTHONPATH=/spdx/src
-      - SPDX_REDIS_HOST=redis
-      - SPDXParser.LocalLicensesDir=/licenses/current
+      - SPDX_VALKEY_HOST=valkey
+      - SPDX_REDIS_HOST=valkey
+      - SPDXParser.LocalLicensesDir=/_license-list-data/current
       - SPDXParser.OnlyUseLocalLicenses=true
     depends_on:
       - postgres
-      - redis
+      - valkey
     restart: always
 
-  redis:
-    image: redis:5.0-alpine
-    container_name: redis
+  valkey:
+    image: valkey/valkey:9-alpine
+    container_name: valkey
     restart: always
     volumes:
       - data-volume:/data
