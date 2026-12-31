@@ -53,6 +53,14 @@ _INVALID_FILENAME_MSG = (
 )
 
 
+def user_upload_folder(user):
+    """Return the folder for this user's uploaded files, relative to MEDIA_ROOT."""
+    username = str(user)
+    if username in ("", ".", "..") or "/" in username or "\\" in username:
+        raise ValueError("This username cannot be used to store files.")
+    return f"{username}/{int(time())}"
+
+
 def _has_unsafe_filename_chars(value):
     return any(
         ch in _INVALID_FILENAME_CHARS
@@ -152,10 +160,10 @@ def license_compare_helper(request):
     try:
         if request.FILES["files"]:
             # create a stable folder name and separate filesystem path vs URL
-            folder = f"{request.user}/{int(time())}"
-            folder_path = os.path.join(settings.MEDIA_ROOT, folder)
-            folder_url = urljoin(settings.MEDIA_URL, folder + "/")
             try:
+                folder = user_upload_folder(request.user)
+                folder_path = os.path.join(settings.MEDIA_ROOT, folder)
+                folder_url = urljoin(settings.MEDIA_URL, folder + "/")
                 rfilename, out_path = _build_safe_output_path(
                     folder_path, request.POST.get("rfilename", ""), ".xlsx"
                 )
@@ -325,7 +333,7 @@ def ntia_check_helper(request):
         if request.FILES["file"]:
             # Saving file to the media directory
             myfile = request.FILES["file"]
-            folder = f"{request.user}/{int(time())}"
+            folder = user_upload_folder(request.user)
             folder_path = os.path.join(settings.MEDIA_ROOT, folder)
             folder_url = urljoin(settings.MEDIA_URL, folder + "/")
             fs = FileSystemStorage(location=folder_path, base_url=folder_url)
@@ -437,7 +445,7 @@ def license_validate_helper(request):
         if request.FILES["file"]:
             # Saving file to the media directory
             myfile = request.FILES['file']
-            folder = f"{request.user}/{int(time())}"
+            folder = user_upload_folder(request.user)
             folder_path = os.path.join(settings.MEDIA_ROOT, folder)
             folder_url = urljoin(settings.MEDIA_URL, folder + '/')
             fs = FileSystemStorage(location=folder_path, base_url=folder_url)
@@ -613,9 +621,6 @@ def license_convert_helper(request):
     try:
         if request.FILES["file"]:
             # Saving file to media directory
-            folder = f"{request.user}/{int(time())}"
-            folder_path = os.path.join(settings.MEDIA_ROOT, folder)
-            folder_url = urljoin(settings.MEDIA_URL, folder + '/')
             option1 = request.POST.get("from_format", "")
             option2 = request.POST.get("to_format", "")
             content_type = utils.formatToContentType(option2)
@@ -625,6 +630,9 @@ def license_convert_helper(request):
                 raw_cfileformat if raw_cfileformat != "" else utils.getFileFormat(option2)
             )
             try:
+                folder = user_upload_folder(request.user)
+                folder_path = os.path.join(settings.MEDIA_ROOT, folder)
+                folder_url = urljoin(settings.MEDIA_URL, folder + '/')
                 if not allowed_exts or cfileformat not in allowed_exts:
                     raise ValueError("Invalid output file format.")
                 convertfile, out_path = _build_safe_output_path(
