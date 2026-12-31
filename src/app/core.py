@@ -41,6 +41,11 @@ _INVALID_FILENAME_CHARS = frozenset((
     '<',
     '>',
 ))
+# Invisible, but needed to write Persian, several Indic scripts and some emoji
+_ALLOWED_FORMAT_CHARS = frozenset((
+    '\u200c',  # zero width non-joiner
+    '\u200d',  # zero width joiner
+))
 _MAX_FILENAME_BYTES = 255
 _INVALID_FILENAME_MSG = (
     "Invalid output file name. "
@@ -50,7 +55,8 @@ _INVALID_FILENAME_MSG = (
 
 def _has_unsafe_filename_chars(value):
     return any(
-        ch in _INVALID_FILENAME_CHARS or unicodedata.category(ch)[0] == "C"
+        ch in _INVALID_FILENAME_CHARS
+        or (unicodedata.category(ch)[0] == "C" and ch not in _ALLOWED_FORMAT_CHARS)
         for ch in value
     )
 

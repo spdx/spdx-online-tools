@@ -232,6 +232,16 @@ class ConvertViewsTestCase(TestCase):
                         "application/json",
                         "/v3out.spdx3.json",
                     ),
+                    (
+                        {
+                            # Persian name with a zero width non-joiner
+                            'cfilename': "\u0646\u0627\u0645\u0647\u200c\u0647\u0627",
+                            'from_format': "TAG",
+                            'to_format': "JSON",
+                        },
+                        "application/json",
+                        "/%D9%86%D8%A7%D9%85%D9%87%E2%80%8C%D9%87%D8%A7.json",
+                    ),
                 )
                 for payload, expected_ct, expected_suffix in cases:
                     resp = post(payload)
