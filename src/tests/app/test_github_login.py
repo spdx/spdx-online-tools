@@ -67,6 +67,7 @@ class GitHubLoginTestCase(TestCase):
         user = User.objects.get(username="octo")
         self.assertEqual(int(self.client.session["_auth_user_id"]), user.id)
         self.assertEqual(user.email, "octo@example.com")
+        self.assertEqual((user.first_name, user.last_name), ("Octo", "Cat"))
         github = user.social_auth.get(provider="github")
         self.assertEqual(github.uid, "1")
         self.assertEqual(github.extra_data["access_token"], "gho_Abc_123")
