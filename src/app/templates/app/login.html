@@ -13,7 +13,10 @@
 <div class="panel panel-default">
 <div class="panel-heading"><h1 class="panel-title">Sign in</h1></div>
 <div class="panel-body">
-<p><a href="{% url 'social:begin' 'github' %}">Login with GitHub</a></p>
+<form method="post" action="{% url 'social:begin' 'github' %}">
+    {% csrf_token %}
+    <button type="submit" class="btn btn-link">Login with GitHub</button>
+</form>
 </div>
 </div>
 </div>

@@ -35,7 +35,11 @@
           <button type="submit" class="btn btn-info btn-submit-center">Create account</button>
         </div>
     </form>
-    <p class="text-center"><a href="{% url 'social:begin' 'github' %}?next=/app">Login with GitHub</a></p>
+    <form class="text-center" method="post" action="{% url 'social:begin' 'github' %}">
+        {% csrf_token %}
+        <input type="hidden" name="next" value="/app">
+        <button type="submit" class="btn btn-link">Login with GitHub</button>
+    </form>
     <p class="text-center"><a href="/app/login/">Already a user?</a></p>
 </div>
 </div>
