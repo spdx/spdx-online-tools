@@ -21,6 +21,7 @@ from social_django.models import UserSocialAuth
 
 from app.generateXml import generateLicenseXml
 from app.models import LicenseRequest
+from app.utils import parseXmlString
 from config.secret import getAccessToken, getGithubUserId, getGithubUserName
 from tests.test_helpers import BaseSeleniumTestCase, SELENIUM_AVAILABLE, GitHubLoginMixin
 
@@ -122,6 +123,18 @@ class LicenseRequestsViewsTestCase(TestCase):
         resp2 = self.client.get(reverse("license-information", args=(raw_obj.id,)), secure=True)
         self.assertEqual(resp2.status_code, 200)
         self.assertNotContains(resp2, "<script>alert(1)</script>")
+
+
+    def test_license_information_keeps_nested_clauses(self):
+        """Sub-clauses are lists inside an item, and must all be shown in order."""
+        text = (
+            "1. Grant of rights\n\n    a. Keep this notice.\n\n"
+            "    b. No warranty.\n\nEnd of 1\n\n2. Termination"
+        )
+        xml = generateLicenseXml(
+            False, "Test-Nested", "Test Nested License", "", [], "", "", text
+        )
+        self.assertEqual(parseXmlString(xml)["text"].split(), text.split())
 
 
 class ArchiveLicenseRequestsViewsTestCase(TestCase):
