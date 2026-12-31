@@ -1,5 +1,6 @@
 import json
-import re
+from urllib.parse import parse_qs
+
 import requests
 
 from django.contrib.auth.models import User
@@ -22,13 +23,15 @@ def generate_github_access_token(github_client_id, github_client_secret, github_
             'client_secret': github_client_secret,
             'code': github_code
         }),
-        headers={'content-type': 'application/json'}
+        headers={'content-type': 'application/json'},
+        timeout=30,
     )
     auth_response_content = auth_response.content.decode('utf-8')
-    token = re.search(r'access_token=([a-zA-Z0-9]+)', auth_response_content)
-    if token is None:
+    # Tokens can contain "_" (for example "gho_..."), so read the whole value
+    token = parse_qs(auth_response_content).get('access_token')
+    if not token:
         raise PermissionDenied(auth_response)
-    return token.group(1)
+    return token[0]
 
 
 def convert_to_auth_token(url, client_id, client_secret, backend, token):
@@ -49,7 +52,8 @@ def convert_to_auth_token(url, client_id, client_secret, backend, token):
         'backend': backend,
         'token': token,
     }
-    response = requests.post(url + 'auth/convert-token/', params=params)
+    # Send in the body: the endpoint does not read the query string
+    response = requests.post(url + 'auth/convert-token/', data=params, timeout=30)
     return response.json()['access_token']
 
 

@@ -425,6 +425,7 @@ def check_license(request):
         400: OpenApiResponse(
             description='Validation error, invalid OAuth code, or license name rule violation.'
         ),
+        401: OpenApiResponse(description='Authentication required.'),
     },
     tags=['License'],
 )

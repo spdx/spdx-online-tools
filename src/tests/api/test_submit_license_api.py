@@ -7,7 +7,10 @@
 Tests for Submit License API.
 """
 
+from types import SimpleNamespace
 from unittest import skipIf
+from unittest.mock import patch
+from urllib.parse import urlencode, urlsplit
 
 from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist, PermissionDenied
@@ -17,7 +20,7 @@ from oauth2_provider.models import AccessToken, Application
 from oauth2_provider.settings import oauth2_settings
 from oauthlib.common import generate_token
 from requests import get
-from rest_framework.test import APITestCase
+from rest_framework.test import APIClient, APITestCase
 
 from api.models import SubmitLicenseModel
 from api.oauth import generate_github_access_token, get_user_from_token
@@ -200,6 +203,66 @@ class SubmitLicenseModelsTests(APITestCase):
             "Success! The license request has been successfully submitted.",
         )
         self.assertEqual(resp7.data["owner"], userID)
+
+    @patch("api.views.createIssue", return_value=(201, 1, "https://example.com/1"))
+    @patch("social_core.backends.github.GithubOAuth2.get_json")
+    @patch("api.oauth.requests.post")
+    def test_submitlicense_api_token_exchange(
+        self, mock_post, mock_get_json, mock_create_issue
+    ):
+        """The GitHub token goes through the real /auth/convert-token/ endpoint"""
+        github_token = "gho_Abc_123"
+        app = Application.objects.create(
+            client_type="confidential",
+            authorization_grant_type="password",
+            client_secret="test-secret",
+            name="Token exchange",
+            user=self.user,
+        )
+        github_calls = []
+
+        def fake_get_json(url, *_, **kwargs):
+            github_calls.append((url, str(kwargs)))
+            if url.endswith("/token"):  # newer social-auth-core checks the token's app
+                return {"app": {"client_id": "github-key"}}
+            if url.endswith("/emails"):
+                return []
+            return {"id": 1, "login": "octo", "email": "", "name": ""}
+
+        mock_get_json.side_effect = fake_get_json
+        server = APIClient()
+
+        def fake_post(url, params=None, data=None, **_):
+            if url.startswith("https://github.com/"):
+                body = f"access_token={github_token}&scope=&token_type=bearer"
+                return SimpleNamespace(content=body.encode())
+            path = urlsplit(url).path
+            if params:
+                path += "?" + urlencode(params)
+            return server.post(path, data or {}, secure=True)
+
+        mock_post.side_effect = fake_post
+        self.client.login(username=self.username, password=self.password)
+        self.data.update({"code": "code123"})
+        with self.settings(
+            OAUTHTOOLKIT_APP_CLIENT_ID=app.client_id,
+            OAUTHTOOLKIT_APP_CLIENT_SECRET="test-secret",
+            SOCIAL_AUTH_GITHUB_KEY="github-key",
+            SOCIAL_AUTH_GITHUB_SECRET="github-secret",
+        ):
+            resp = self.client.post(
+                reverse("submit_license-api"),
+                self.data,
+                format="multipart",
+                secure=True,
+            )
+        self.assertEqual(resp.status_code, 201)
+        self.assertTrue(github_calls)
+        for url, request_args in github_calls:
+            self.assertIn(github_token, request_args, url)
+        self.assertIn(github_token, mock_create_issue.call_args.args)
+        owner = User.objects.get(id=resp.data["owner"])
+        self.assertEqual(owner.social_auth.get(provider="github").uid, "1")
 
     def test_submitlicense_api_with_invalid_fields(self):
         self.client.login(username=self.username, password=self.password)
