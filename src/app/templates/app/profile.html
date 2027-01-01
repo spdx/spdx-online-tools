@@ -2,6 +2,7 @@
 {% load static %}
 {% block body1 %}
 {% if user.is_authenticated %}
+<h1 class="sr-only">User profile</h1>
 {% if success %}
 <div class="alert alert-success" role="alert">{{ success }}</div>
 {% endif %}

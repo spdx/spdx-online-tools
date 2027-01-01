@@ -569,14 +569,16 @@ h4 { font-size: 1.2em !important; }
       </div>
     </nav>
 
-  <main class="container body1" id="main-content" tabindex="-1">
+  <main id="main-content" tabindex="-1">
+    <div class="container body1">
 
       <div class="starter-template">
         {% block body1 %}{% endblock %}
       </div>
 
-    </main><!-- /.container -->
+    </div><!-- /.container -->
 		{% block body2 %}{% endblock %}
+  </main>
 
     <!-- Bootstrap core JavaScript
     ================================================== -->

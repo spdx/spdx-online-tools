@@ -16,7 +16,7 @@
         {% csrf_token %}
         {% for field in user_form %}
         <div class="form-group">
-      	<label class="control-label col-sm-4" >{{ field.label_tag }}</label>
+      	<div class="control-label col-sm-4">{{ field.label_tag }}</div>
     	      	<div class="col-sm-8">
           		  {{ field }}
           		</div>
@@ -25,7 +25,7 @@
       	{% for field in profile_form %}
       	<div class="form-group">
       	<div class="text-danger">{{ field.errors }}</div>
-           	 <label class="control-label col-sm-4" >{{ field.label_tag }}</label>
+           	 <div class="control-label col-sm-4">{{ field.label_tag }}</div>
       	      	<div class="col-sm-8">
             		{{ field }}
             		</div>
