@@ -760,23 +760,22 @@ def check_spdx_license(licenseText):
     return matchedLicenseIds, matchType, matches
 
 
+ALLOWED_OUTPUT_EXTENSIONS = {
+    "TAG": (".spdx",),
+    "RDFXML": (".rdf.xml", ".rdf"),
+    "RDFTTL": (".rdf.ttl", ".ttl"),
+    "JSON": (".json",),
+    "JSONLD": (".spdx3.json", ".jsonld"),
+    "YAML": (".yaml", ".yml"),
+    "XML": (".xml",),
+    "XLS": (".xls",),
+    "XLSX": (".xlsx",),
+}
+
+
 def getFileFormat(to_format):
-    if (to_format=="TAG"):
-        return ".spdx"
-    elif (to_format=="RDFXML"):
-        return ".rdf.xml"
-    elif (to_format=="XLS"):
-        return ".xls"
-    elif (to_format=="XLSX"):
-        return ".xlsx"
-    elif (to_format=="JSON"):
-        return ".json"
-    elif (to_format=="YAML"):
-        return ".yaml"
-    elif (to_format=="XML"):
-        return ".xml"
-    else :
-        return ".invalid"
+    exts = ALLOWED_OUTPUT_EXTENSIONS.get(to_format)
+    return exts[0] if exts else ".invalid"
 
 
 def formatToContentType(to_format):
@@ -784,6 +783,8 @@ def formatToContentType(to_format):
         return "text/tag-value"
     elif (to_format=="RDFXML"):
         return "application/rdf+xml"
+    elif (to_format=="RDFTTL"):
+        return "text/turtle"
     elif (to_format=="XLS"):
         return "application/vnd.ms-excel"
     elif (to_format=="XLSX"):

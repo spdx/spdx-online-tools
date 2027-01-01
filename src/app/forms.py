@@ -49,6 +49,8 @@ class UserRegisterForm(forms.ModelForm):
     confirm_password = forms.CharField(widget=forms.PasswordInput())
     def clean_username(self):
         users = self.cleaned_data["username"]
+        if users in (".", ".."):
+            raise forms.ValidationError("This username is not allowed.")
         if User.objects.filter(username=users).count() > 0:
             raise forms.ValidationError("This username already exists.")
         return users

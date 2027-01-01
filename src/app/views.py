@@ -20,7 +20,6 @@ import logging
 import json
 from traceback import format_exc
 from json import dumps
-from time import time
 from urllib.parse import urljoin
 import datetime
 import uuid
@@ -505,7 +504,7 @@ def validate_xml(request):
                 if "xmlText" in request.POST:
                     # Saving file to the media directory
                     xmlText = request.POST['xmlText'].encode('utf-8')
-                    folder = f"{request.user}/{int(time())}"
+                    folder = core.user_upload_folder(request.user)
                     folder_path = os.path.join(settings.MEDIA_ROOT, folder)
                     if not os.path.isdir(folder_path):
                         os.makedirs(folder_path)
@@ -784,7 +783,7 @@ def xml_upload(request):
                             return render(request,
                                 'app/xml_upload.html',context_dict,status=400
                                 )
-                        folder = f"{request.user}/{int(time())}"
+                        folder = core.user_upload_folder(request.user)
                         folder_path = os.path.join(settings.MEDIA_ROOT, folder)
                         folder_url = urljoin(settings.MEDIA_URL, folder + '/')
                         fs = FileSystemStorage(location=folder_path, base_url=folder_url)

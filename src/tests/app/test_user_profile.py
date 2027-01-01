@@ -128,6 +128,22 @@ class RegisterViewsTestCase(TestCase):
         self.assertIn(settings.LOGIN_REDIRECT_URL, (i[0] for i in loginresp.redirect_chain))
         self.client.get(reverse("logout"))
 
+    def test_register_rejects_dot_usernames(self):
+        """POST Request for register rejects '.' and '..' usernames."""
+        self.initialise()
+        for bad_username in (
+            ".",
+            "..",
+        ):
+            data = {
+                **self.data,
+                "username": bad_username,
+            }
+            resp = self.client.post(reverse("register"), data, secure=True)
+            self.assertEqual(resp.status_code, 200)
+            self.assertIn("username", resp.context["error1"])
+            self.assertFalse(User.objects.filter(username=bad_username).exists())
+
 
 class LogoutViewsTestCase(TestCase):
 

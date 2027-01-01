@@ -5,6 +5,7 @@
 from rest_framework import serializers
 
 from api.models import ValidateFileUpload, ConvertFileUpload, CompareFileUpload, SubmitLicenseModel
+from app.core import validate_output_base_name
  
 
 class ValidateSerializer(serializers.HyperlinkedModelSerializer):
@@ -29,6 +30,13 @@ class ConvertSerializer(serializers.HyperlinkedModelSerializer):
         read_only=True,
         slug_field='id'
     )
+
+    def validate_cfilename(self, value):
+        try:
+            return validate_output_base_name(value)
+        except ValueError as ex:
+            raise serializers.ValidationError(str(ex))
+
     class Meta:
         model = ConvertFileUpload
         fields = ('created', 'file', 'owner','cfilename','from_format','to_format','tagToRdfFormat')
@@ -45,6 +53,13 @@ class CompareSerializer(serializers.HyperlinkedModelSerializer):
         read_only=True,
         slug_field='id'
     )
+
+    def validate_rfilename(self, value):
+        try:
+            return validate_output_base_name(value)
+        except ValueError as ex:
+            raise serializers.ValidationError(str(ex))
+
     class Meta:
         model = CompareFileUpload
         fields = ('created', 'file1','file2', 'owner','rfilename')
