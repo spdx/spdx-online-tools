@@ -10,21 +10,33 @@ so that an upgrade that breaks the sign-in fails here.
 """
 
 import re
+from unittest import skipIf
 from unittest.mock import Mock, patch
 from urllib.parse import parse_qs, urlsplit
 
 from django.contrib.auth.models import User
 from django.test import Client, TestCase, override_settings
 from django.urls import reverse
+from social_core.backends.github import GithubOAuth2
 from social_core.exceptions import AuthException
 
-from app.models import UserID
+from app.models import LicenseRequest, UserID
+from tests.test_helpers import SELENIUM_AVAILABLE, BaseSeleniumTestCase
+
+if SELENIUM_AVAILABLE:
+    from selenium.webdriver.common.by import By
+    from selenium.webdriver.support import expected_conditions as EC
+    from selenium.webdriver.support.ui import WebDriverWait
 
 
 def _github_reply(url, *_, **__):
     """Reply like GitHub to the requests made during the sign-in."""
     if url.startswith("https://github.com/login/oauth/access_token"):
-        data = {"access_token": "gho_Abc_123", "scope": "public_repo", "token_type": "bearer"}
+        data = {
+            "access_token": "gho_Abc_123",
+            "scope": "public_repo",
+            "token_type": "bearer",
+        }
     elif url.endswith("/token"):  # newer versions check which app the token is for
         data = {"app": {"client_id": "github-key"}}
     elif url.endswith("/user/emails"):
@@ -101,6 +113,7 @@ class GitHubLoginTestCase(TestCase):
                 html = browser.get(reverse(page), secure=True).content.decode()
                 self.assertNotIn(f'href="{begin}', html)
                 form = html[html.index(f'action="{begin}"') :]
+                form = form[: form.index("</form>")]
                 token = re.search(r'name="csrfmiddlewaretoken" value="(\w+)"', form)
                 resp = browser.post(
                     begin,
@@ -109,3 +122,43 @@ class GitHubLoginTestCase(TestCase):
                     HTTP_REFERER="https://testserver/",
                 )
                 self.assertEqual(resp.status_code, 302)
+
+
+@skipIf(not SELENIUM_AVAILABLE, "Selenium not available (Firefox or Chrome required)")
+@override_settings(
+    SOCIAL_AUTH_GITHUB_KEY="github-key", SOCIAL_AUTH_GITHUB_SECRET="github-secret"
+)
+class GitHubLoginButtonTestCase(BaseSeleniumTestCase):
+    """The login buttons that use JavaScript, in a browser. A page of this site
+    takes the place of GitHub."""
+
+    def _click_login(self, path, open_dialog=None):
+        """Log in from this page, and return the address to come back to."""
+        github = self.live_server_url + reverse("about")
+        page = self.live_server_url + path
+        wait = WebDriverWait(self.selenium, 10)
+        with patch.object(GithubOAuth2, "AUTHORIZATION_URL", github):
+            self.selenium.get(page)
+            self.disable_animations()
+            if open_dialog:
+                wait.until(EC.element_to_be_clickable((By.ID, open_dialog))).click()
+            wait.until(EC.element_to_be_clickable((By.ID, "github_auth_begin"))).click()
+            wait.until(EC.url_contains(github))
+        self.assertIn("client_id=github-key", self.selenium.current_url)
+        self.client.cookies["sessionid"] = self.selenium.get_cookie("sessionid")[
+            "value"
+        ]
+        return self.client.session["next"]
+
+    def test_submission_page(self):
+        path = reverse("submit-new-license")
+        self.assertEqual(urlsplit(self._click_login(path)).path, path)
+
+    def test_xml_editor(self):
+        license_obj = LicenseRequest.objects.create(
+            fullname="Test License", shortIdentifier="Test-1", xml="<license/>"
+        )
+        path = reverse("license_xml_editor", args=(license_obj.id,))
+        self.assertEqual(
+            urlsplit(self._click_login(path, "makePullRequest")).path, path
+        )
