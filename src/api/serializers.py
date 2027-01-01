@@ -7,8 +7,18 @@ from rest_framework import serializers
 from api.models import ValidateFileUpload, ConvertFileUpload, CompareFileUpload, SubmitLicenseModel
 from app.core import validate_output_base_name
 
+# Disks allow 255 bytes. Django adds up to 8 when a file with the same name exists.
+UPLOAD_NAME_MAX_BYTES = 247
+
+
+def validate_upload_name(file):
+    """Refuse a name that cannot be saved: a character can take up to 4 bytes."""
+    if len(file.name.encode('utf-8', 'surrogatepass')) > UPLOAD_NAME_MAX_BYTES:
+        raise serializers.ValidationError('This file name is too long. Please use a shorter one.')
+
+
 # The database column is longer, because it also stores the folder.
-UPLOAD_NAME = {'max_length': 100}
+UPLOAD_NAME = {'max_length': 100, 'validators': [validate_upload_name]}
 
 
 class ValidateSerializer(serializers.HyperlinkedModelSerializer):

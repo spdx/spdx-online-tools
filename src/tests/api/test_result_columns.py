@@ -98,7 +98,57 @@ class ResultColumnTests(APITestCase):
         self.assertEqual(resp.status_code, 200, resp.data)
         self.assert_fits(CompareFileUpload)
 
+    def post_names(self, name):
+        """Send a file with this name to each endpoint, in each file field."""
+        content = self.upload().read()
+        for url, field, data in (
+            ("validate-api", "file", {"format": "TAG"}),
+            (
+                "convert-api",
+                "file",
+                {"from_format": "TAG", "to_format": "RDFXML", "cfilename": "c"},
+            ),
+            (
+                "compare-api",
+                "file1",
+                {"file2": SimpleUploadedFile("b.spdx", content), "rfilename": "r"},
+            ),
+            (
+                "compare-api",
+                "file2",
+                {"file1": SimpleUploadedFile("a.spdx", content), "rfilename": "r"},
+            ),
+        ):
+            file = SimpleUploadedFile(name, content)
+            resp = self.client.post(
+                reverse(url), {**data, field: file}, format="multipart"
+            )
+            yield url, field, resp
+
     def test_file_name_limit_is_unchanged(self):
-        resp = self.convert(file=self.upload(length=101))
-        self.assertEqual(resp.status_code, 400)
-        self.assertIn("file", resp.data)
+        for url, field, resp in self.post_names("f" * 96 + ".spdx"):
+            with self.subTest(url=url, field=field):
+                self.assertEqual(resp.status_code, 400)
+                self.assertEqual(list(resp.data), [field])
+
+    def test_file_name_with_too_many_bytes(self):
+        """95 characters, but 275 bytes: a disk on Linux cannot store this name."""
+        for url, field, resp in self.post_names("\u6587" * 90 + ".spdx"):
+            with self.subTest(url=url, field=field):
+                self.assertEqual(resp.status_code, 400)
+                self.assertEqual(list(resp.data), [field])
+
+    def test_long_file_name_in_another_script(self):
+        """83 characters and 239 bytes, which a disk can store."""
+        resp = self.client.post(
+            reverse("validate-api"),
+            {
+                "file": SimpleUploadedFile(
+                    "\u6587" * 78 + ".spdx", self.upload().read()
+                ),
+                "format": "TAG",
+            },
+            format="multipart",
+        )
+        self.assertEqual(resp.status_code, 200, resp.data)
+        self.assert_fits(ValidateFileUpload)
