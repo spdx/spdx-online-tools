@@ -213,9 +213,9 @@ def convert(request):
             saved_file = response.get("uploaded_file")
             query = ConvertFileUpload(
                 owner=request.user,
-                from_format=request.POST["from_format"],
-                to_format=request.POST["to_format"],
-                cfilename=request.POST["cfilename"],
+                from_format=serializer.validated_data["from_format"],
+                to_format=serializer.validated_data["to_format"],
+                cfilename=serializer.validated_data["cfilename"],
                 message=message,
                 status=httpstatus,
                 result=result,
@@ -297,7 +297,7 @@ def compare(request):
             if httpstatus != 200:
                 message = 'Failed'
 
-            rfilename = request.POST["rfilename"]
+            rfilename = serializer.validated_data["rfilename"]
             saved_files = response.get("uploaded_files") or []
             query = CompareFileUpload(
                 owner=request.user,

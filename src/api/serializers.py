@@ -6,7 +6,10 @@ from rest_framework import serializers
 
 from api.models import ValidateFileUpload, ConvertFileUpload, CompareFileUpload, SubmitLicenseModel
 from app.core import validate_output_base_name
- 
+
+# The database column is longer, because it also stores the folder.
+UPLOAD_NAME = {'max_length': 100}
+
 
 class ValidateSerializer(serializers.HyperlinkedModelSerializer):
     """POST validate API request fields"""
@@ -17,6 +20,7 @@ class ValidateSerializer(serializers.HyperlinkedModelSerializer):
     class Meta:
         model = ValidateFileUpload
         fields = ('created', 'file', 'owner')
+        extra_kwargs = {'file': UPLOAD_NAME}
 
 class ValidateSerializerReturn(serializers.ModelSerializer):
     """Response Fields to be returned to the user"""
@@ -40,6 +44,7 @@ class ConvertSerializer(serializers.HyperlinkedModelSerializer):
     class Meta:
         model = ConvertFileUpload
         fields = ('created', 'file', 'owner','cfilename','from_format','to_format','tagToRdfFormat')
+        extra_kwargs = {'file': UPLOAD_NAME}
 
 class ConvertSerializerReturn(serializers.ModelSerializer):
     """Response Fields to be returned to the user"""
@@ -63,6 +68,7 @@ class CompareSerializer(serializers.HyperlinkedModelSerializer):
     class Meta:
         model = CompareFileUpload
         fields = ('created', 'file1','file2', 'owner','rfilename')
+        extra_kwargs = {'file1': UPLOAD_NAME, 'file2': UPLOAD_NAME}
 
 class CompareSerializerReturn(serializers.ModelSerializer):
     """Response Fields to be returned to the user"""
