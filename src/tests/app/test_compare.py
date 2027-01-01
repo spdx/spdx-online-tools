@@ -7,6 +7,10 @@
 Tests for Compare views in the Web app.
 """
 
+import json
+import os
+import tempfile
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -85,4 +89,67 @@ class CompareViewsTestCase(TestCase):
         self.assertEqual(resp.status_code, 400)
         self.assertTrue('error' in resp.context)
         self.assertEqual(resp.redirect_chain, [])
+        self.client.logout()
+
+    def test_compare_rejects_path_traversal(self):
+        """POST Request rejects path traversal and unsafe output file names."""
+        user = User.objects.get_or_create(username='comparetestuser')[0]
+        dotdot_user = User.objects.get_or_create(username='..')[0]
+
+        def post(data, **extra):
+            self.rdf_file.seek(0)
+            self.rdf_file2.seek(0)
+            payload = {
+                **data,
+                'files': [
+                    self.rdf_file,
+                    self.rdf_file2,
+                ],
+            }
+            return self.client.post(reverse("compare"), payload, secure=True, **extra)
+
+        with tempfile.TemporaryDirectory() as tmp_root:
+            tmp_media = os.path.join(tmp_root, "media")
+            os.makedirs(tmp_media)
+            bad_names = (
+                "../escaped",
+                "../../../escaped",
+                os.path.join(tmp_root, "escaped"),
+                "sub/dir",
+                "..\\escaped",
+                "..",
+                ".",
+                "...",
+                "",
+                "   ",
+                'a"b',
+                "a<b>c",
+                "a\r\nb",
+                "a\x00b",
+                "a\u202eb",
+                "a" * 255,
+            )
+            with self.settings(MEDIA_ROOT=tmp_media):
+                self.client.force_login(user)
+                for bad in bad_names:
+                    resp = post({'rfilename': bad})
+                    self.assertEqual(resp.status_code, 400, f"rfilename={bad!r}")
+                    self.assertIn("error", resp.context)
+
+                self.assertEqual(post({}).status_code, 400)  # missing rfilename
+                resp_ajax = post({'rfilename': '../escaped'}, HTTP_X_REQUESTED_WITH="XMLHttpRequest")
+                self.assertEqual(resp_ajax.status_code, 400)
+                self.assertEqual(json.loads(resp_ajax.content).get("type"), "error")
+
+                self.client.force_login(dotdot_user)
+                self.assertEqual(post({'rfilename': 'safe'}).status_code, 400)
+                self.assertEqual(os.listdir(tmp_media), [])
+                self.assertEqual(os.listdir(tmp_root), ["media"])
+
+                self.client.force_login(user)
+                resp_ok = post({'rfilename': "report#1?v=2 100% O'Brien"})
+                self.assertEqual(resp_ok.status_code, 200)
+                self.assertTrue(
+                    resp_ok.context["medialink"].endswith("/report%231%3Fv%3D2%20100%25%20O%27Brien.xlsx")
+                )
         self.client.logout()

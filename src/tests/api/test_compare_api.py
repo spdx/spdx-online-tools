@@ -7,6 +7,9 @@
 Tests for Compare API views and file upload.
 """
 
+import os
+import tempfile
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.core.exceptions import ObjectDoesNotExist
@@ -106,6 +109,42 @@ class CompareFileUploadTests(APITestCase):
             format="multipart",
         )
         self.assertEqual(resp7.status_code, 400)
+        self.client.logout()
+
+    def test_compare_api_rejects_invalid_rfilename(self):
+        self.client.login(username=self.username, password=self.password)
+        bad_names = (
+            "../escaped",
+            "../../../escaped",
+            "..\\escaped",
+            "/tmp/escaped",
+            "..",
+            "...",
+            "   ",
+            'a"b',
+            "a\r\nb",
+            "a\u202eb",
+        )
+        with tempfile.TemporaryDirectory() as tmp_root:
+            tmp_media = os.path.join(tmp_root, "media")
+            os.makedirs(tmp_media)
+            with self.settings(MEDIA_ROOT=tmp_media):
+                for bad in bad_names:
+                    self.rdf_file.seek(0)
+                    self.rdf_file2.seek(0)
+                    data = {
+                        "file1": self.rdf_file,
+                        "file2": self.rdf_file2,
+                        "rfilename": bad,
+                    }
+                    resp = self.client.post(
+                        reverse("compare-api"), data, format="multipart"
+                    )
+                    self.assertEqual(resp.status_code, 400, f"rfilename={bad!r}")
+                    self.assertIn("rfilename", resp.data)
+                self.assertEqual(CompareFileUpload.objects.count(), 0)
+                self.assertEqual(os.listdir(tmp_media), [])
+                self.assertEqual(os.listdir(tmp_root), ["media"])
         self.client.logout()
 
 
