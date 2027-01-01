@@ -7,6 +7,10 @@
 Tests for Convert views in the Web app.
 """
 
+import json
+import os
+import tempfile
+
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase
@@ -125,4 +129,123 @@ class ConvertViewsTestCase(TestCase):
             resp = self.client.post(reverse("convert"), {'cfilename': "tagtest", 'cfileformat': ".txt", 'from_format': "Tag", 'to_format': "text", 'file': tv_file}, follow=True, secure=True)
         self.assertEqual(resp.status_code, 400)
         self.assertIn("error", resp.context)
+        self.client.logout()
+
+    def test_convert_rejects_path_traversal_and_bad_format(self):
+        """POST Request rejects traversal, absolute paths, and invalid cfileformat."""
+        user = User.objects.get_or_create(username='converttestuser')[0]
+        dotdot_user = User.objects.get_or_create(username='..')[0]
+        example = getExamplePath("SPDXTagExample-v2.0.spdx")
+
+        def post(data, **extra):
+            with open(example, "rb") as tv_file:
+                payload = {
+                    **data,
+                    'file': tv_file,
+                }
+                return self.client.post(reverse("convert"), payload, secure=True, **extra)
+
+        base = {
+            'cfilename': "safe",
+            'cfileformat': ".rdf.xml",
+            'from_format': "TAG",
+            'to_format': "RDFXML",
+        }
+        with tempfile.TemporaryDirectory() as tmp_root:
+            tmp_media = os.path.join(tmp_root, "media")
+            os.makedirs(tmp_media)
+            bad_names = (
+                "../escaped",
+                "../../../escaped",
+                os.path.join(tmp_root, "escaped"),
+                "sub/dir",
+                "..\\escaped",
+                "..",
+                ".",
+                "...",
+                "",
+                "   ",
+                'a"b',
+                "a<b>c",
+                "a\r\nb",
+                "a\x00b",
+                "a\u202eb",
+                "a" * 250,
+            )
+            bad_exts = (
+                "/../../../tmp/escaped.txt",
+                "..\\escaped.xml",
+                ".exe",
+                ".rdf.xml/evil",
+                ".xlsx",
+                ".spdx",
+                ".json",
+            )
+            with self.settings(MEDIA_ROOT=tmp_media):
+                self.client.force_login(user)
+                for bad in bad_names:
+                    resp = post({
+                        **base,
+                        'cfilename': bad,
+                    })
+                    self.assertEqual(resp.status_code, 400, f"cfilename={bad!r}")
+                    self.assertIn("error", resp.context)
+                for bad_ext in bad_exts:
+                    resp = post(
+                        {
+                            **base,
+                            'cfileformat': bad_ext,
+                        },
+                        HTTP_X_REQUESTED_WITH="XMLHttpRequest",
+                    )
+                    self.assertEqual(resp.status_code, 400, f"cfileformat={bad_ext!r}")
+                    self.assertEqual(json.loads(resp.content).get("type"), "error")
+
+                missing_name = {
+                    'from_format': "TAG",
+                    'to_format': "RDFXML",
+                }
+                self.assertEqual(post(missing_name).status_code, 400)
+                self.client.force_login(dotdot_user)
+                self.assertEqual(post(base).status_code, 400)
+                self.assertEqual(os.listdir(tmp_media), [])
+                self.assertEqual(os.listdir(tmp_root), ["media"])
+
+                self.client.force_login(user)
+                cases = (
+                    (
+                        {
+                            'cfilename': "out#1?v=2 100% O'Brien",
+                            'cfileformat': "",
+                            'from_format': "TAG",
+                            'to_format': "RDFTTL",
+                        },
+                        "text/turtle",
+                        "/out%231%3Fv%3D2%20100%25%20O%27Brien.rdf.ttl",
+                    ),
+                    (
+                        {
+                            'cfilename': "v3out",
+                            'from_format': "TAG",
+                            'to_format': "JSONLD",
+                        },
+                        "application/json",
+                        "/v3out.spdx3.json",
+                    ),
+                    (
+                        {
+                            # Persian name with a zero width non-joiner
+                            'cfilename': "\u0646\u0627\u0645\u0647\u200c\u0647\u0627",
+                            'from_format': "TAG",
+                            'to_format': "JSON",
+                        },
+                        "application/json",
+                        "/%D9%86%D8%A7%D9%85%D9%87%E2%80%8C%D9%87%D8%A7.json",
+                    ),
+                )
+                for payload, expected_ct, expected_suffix in cases:
+                    resp = post(payload)
+                    self.assertIn(resp.status_code, [200, 406])
+                    self.assertEqual(resp.context["Content-Type"], expected_ct)
+                    self.assertTrue(resp.context["medialink"].endswith(expected_suffix))
         self.client.logout()
