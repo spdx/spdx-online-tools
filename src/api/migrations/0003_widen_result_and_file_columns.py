@@ -11,6 +11,9 @@ class Migration(migrations.Migration):
     ]
 
     operations = [
+        # Refuse to go back: PostgreSQL would cut stored results to 32 characters.
+        # Older code works with the wider columns, so there is no need to.
+        migrations.RunPython(migrations.RunPython.noop),
         migrations.AlterField(
             model_name='comparefileupload',
             name='file1',
