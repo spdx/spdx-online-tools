@@ -26,13 +26,13 @@
         {% csrf_token %}
         <div class="text-right">
         <button id="edit" type="button" class="btn btn-info btn-sm">
-          <span class="glyphicon glyphicon-edit"></span> Edit
+          <span class="glyphicon glyphicon-edit" aria-hidden="true"></span> Edit
         </button>
         </div>
         <fieldset id="info-fieldset" disabled>
         {% for field in info_form %}
         <div class="form-group">
-        <label class="control-label col-sm-4" >{{ field.label_tag }}</label>
+        <div class="control-label col-sm-4">{{ field.label_tag }}</div>
               <div class="col-sm-5">
                 {{ field }}
               </div>
@@ -42,7 +42,7 @@
         {% endfor %}
         {% for field in orginfo_form %}
         <div class="form-group">
-        <label class="control-label col-sm-4" >{{ field.label_tag }}</label>
+        <div class="control-label col-sm-4">{{ field.label_tag }}</div>
               <div class="col-sm-5">
                 {{ field }}
               </div>
@@ -70,7 +70,7 @@
         {% csrf_token %}
         {% for field in form %}
         <div class="form-group">
-        <label class="control-label col-sm-4" >{{ field.label_tag }}</label>
+        <div class="control-label col-sm-4">{{ field.label_tag }}</div>
               <div class="col-sm-5">
                 {{ field }}
               </div>
