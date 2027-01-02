@@ -32,7 +32,8 @@ PUBLIC_API_ROUTES = {
 # OAuth endpoints: the caller is not logged in yet.
 PUBLIC_API_PREFIXES = ("auth/",)
 
-UNQUOTED_ATTRIBUTE = re.compile(r"""\s[\w:-]+=\{\{""")
+# Also finds "id = {{ x }}", "href=/app/{{ x }}" and "class={% if x %}"
+UNQUOTED_ATTRIBUTE = re.compile(r"""\s[\w:-]+\s*=\s*[^\s"'<>=]*\{[{%]""")
 UNESCAPED_OUTPUT = re.compile(r"\|\s*safe(seq)?\b|\{%\s*autoescape\s+off")
 
 
