@@ -84,9 +84,11 @@ class SubmitLicenseModelsTests(APITestCase):
         SubmitLicenseModel.objects.all().delete()
 
     def test_submitlicense_api(self):
-        # Access submit license api get request without login
-        resp1 = self.client.get(reverse("submit_license-api"), follow=True, secure=True)
-        self.assertEqual(resp1.status_code, 401)
+        # GET and POST need a login
+        for request in (self.client.get, self.client.post):
+            with self.subTest(request.__name__):
+                resp1 = request(reverse("submit_license-api"), secure=True)
+                self.assertEqual(resp1.status_code, 401)
         # Access get after login
         app = Application.objects.get(name="Owner")
         token = generate_token()
