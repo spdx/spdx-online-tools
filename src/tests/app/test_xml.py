@@ -8,10 +8,12 @@ Tests for XML upload, validation, and XML editor views.
 
 import time
 from unittest import skipIf
+from unittest.mock import patch
 from django.conf import settings
 from django.contrib.auth.models import User
 from django.test import TestCase, tag
 from django.urls import reverse
+import requests
 
 from selenium.webdriver.common.by import By
 from selenium.webdriver.support import expected_conditions as EC
@@ -187,6 +189,20 @@ class ValidateXMLViewsTestCase(TestCase):
         resp = self.client.post(reverse("validate-xml"),{'xmlText': self.xml_text},follow=True,secure=True)
         self.assertEqual(resp.status_code,200)
         self.assertEqual(resp.content, b"This XML is valid against SPDX License Schema.")
+        self.client.logout()
+
+    def test_valid_xml_schema_fallback_when_offline(self):
+        # Schema download fails, so the bundled examples/xml-schema.xsd is used
+        self.client.force_login(User.objects.get_or_create(username='validateXMLtestuser')[0])
+        xml_text = open(getExamplePath("Adobe-Glyph.xml")).read()
+        error_page = requests.Response()
+        error_page.status_code = 503
+        error_page._content = b"<html><body>Unavailable</body></html>"
+        for failure in ({"side_effect": requests.ConnectionError}, {"return_value": error_page}):
+            with self.subTest(failure), patch("app.views.requests.get", **failure):
+                resp = self.client.post(reverse("validate-xml"), {'xmlText': xml_text}, follow=True, secure=True)
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.content, b"This XML is valid against SPDX License Schema.")
         self.client.logout()
 
     def test_invalid_xml(self):
