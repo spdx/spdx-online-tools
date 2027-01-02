@@ -515,8 +515,9 @@ def validate_xml(request):
                     # if it fails use the file in examples folder
                     try:
                         schema_url = 'https://raw.githubusercontent.com/spdx/license-list-XML/master/schema/ListedLicense.xsd'
-                        schema_text = requests.get(schema_url, timeout=5).text
-                        xmlschema_doc = etree.fromstring(schema_text.encode('utf-8'))
+                        schema_response = requests.get(schema_url, timeout=5)
+                        schema_response.raise_for_status()
+                        xmlschema_doc = etree.fromstring(schema_response.text.encode('utf-8'))
                     except (requests.RequestException, etree.XMLSyntaxError):
                         schema_url = settings.BASE_DIR / "examples" / "xml-schema.xsd"
                         with open(schema_url, 'rb') as f:

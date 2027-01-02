@@ -195,10 +195,14 @@ class ValidateXMLViewsTestCase(TestCase):
         # Schema download fails, so the bundled examples/xml-schema.xsd is used
         self.client.force_login(User.objects.get_or_create(username='validateXMLtestuser')[0])
         xml_text = open(getExamplePath("Adobe-Glyph.xml")).read()
-        with patch("app.views.requests.get", side_effect=requests.ConnectionError):
-            resp = self.client.post(reverse("validate-xml"), {'xmlText': xml_text}, follow=True, secure=True)
-        self.assertEqual(resp.status_code, 200)
-        self.assertEqual(resp.content, b"This XML is valid against SPDX License Schema.")
+        error_page = requests.Response()
+        error_page.status_code = 503
+        error_page._content = b"<html><body>Unavailable</body></html>"
+        for failure in ({"side_effect": requests.ConnectionError}, {"return_value": error_page}):
+            with self.subTest(failure), patch("app.views.requests.get", **failure):
+                resp = self.client.post(reverse("validate-xml"), {'xmlText': xml_text}, follow=True, secure=True)
+                self.assertEqual(resp.status_code, 200)
+                self.assertEqual(resp.content, b"This XML is valid against SPDX License Schema.")
         self.client.logout()
 
     def test_invalid_xml(self):
