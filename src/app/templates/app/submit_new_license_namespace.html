@@ -4,7 +4,7 @@
     {% include "app/modal.html" %}
 {% endblock %}
 {% block body2 %}
-<p id="githubLoginLink" hidden> {% url 'social:begin' 'github' %}</p>
+{% include "app/github_login_form.html" %}
 {% if github_login %}
 <p id="githubLogin" hidden>True</p>
 {% else %}
@@ -15,7 +15,7 @@
 <p class ="lead"> {{ medialink }}</p>
 <p class ="lead">{{ error }}</p>
 <div class="panel panel-default">
-<div class="panel-heading"> <p class="lead">Submit a New License namepace to the SPDX License namespaces List</p> </div>
+<div class="panel-heading"> <h1 class="panel-title">Submit a new license namespace to the SPDX License Namespace List</h1> </div>
 <div class="panel-body" style="overflow: scroll;">
 <form id="newlicense" enctype="multipart/form-data" class = "form-horizontal" method = "post" action='/submit_new_license/'>
 		{% csrf_token %}
@@ -181,10 +181,8 @@ $(document).ready(function () {
 <script type="text/javascript">
 	$(document).on('click','button#github_auth_begin',function(event){
     event.preventDefault();
-    var githubLoginLink = $("#githubLoginLink").text();
-    var page_url = window.location.href;
-    githubLoginLink += "?next=" + page_url;
-    window.location = githubLoginLink;
+    $("#githubLoginForm input[name='next']").val(window.location.href);
+    document.getElementById("githubLoginForm").submit();
   });
 </script>
 <script type="text/javascript">

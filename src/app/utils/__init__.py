@@ -252,15 +252,8 @@ def save_profile(backend, user, response, *args, **kwargs):
     """Pipeline for saving user's info in UserID model when register using GitHub"""
     if backend.name == 'github':
         try:
-            profile = UserID()
-            username = response.get('login')
-            user = User.objects.filter(username=username)[0]
-            if not user:
-                logger.error("User with username '%s' not found.", username)
-                return
-            profile.user_id = user.id
-            profile.organisation = 'none'
-            profile.save()
+            # Runs on every sign-in, so the profile may already be there
+            UserID.objects.get_or_create(user=user, defaults={'organisation': 'none'})
         except Exception as e:
             logger.error("Error saving profile: %s", e, exc_info=True)
 

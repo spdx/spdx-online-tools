@@ -78,63 +78,61 @@
 <p class ="lead"> {{ error }}</p>
 <div class="panel panel-default">
     {% if licenseInformation %}
-<div class="panel-heading"> <p class="lead">{{licenseInformation.fullname}}
+<div class="panel-heading"> <h1 class="panel-title">{{licenseInformation.fullname}}
         {% if licenseInformation.archive %}
             <span class="label label-success">Archived</span>
         {% endif %}
-    </p>
+    </h1>
 </div>  
     {% endif %}
 <div class="panel-body">
     {% if licenseInformation %}
-    <div class="licenseInfoTable">
+    <dl class="licenseInfoTable">
     <div class="licenseInfoField">
-        <div class="fieldKey">Fullname</div>
-        <div class="fieldValue">{{licenseInformation.fullname}}</div>
+        <dt class="fieldKey">Fullname</dt>
+        <dd class="fieldValue">{{licenseInformation.fullname}}</dd>
     </div>
     <div class="licenseInfoField">
-        <div class="fieldKey">License author name</div>
-        <div class="fieldValue">{{licenseInformation.licenseAuthorName}}</div>
+        <dt class="fieldKey">License author name</dt>
+        <dd class="fieldValue">{{licenseInformation.licenseAuthorName}}</dd>
     </div>
     <div class="licenseInfoField">
-        <div class="fieldKey">Short identifier</div>
-        <div class="fieldValue">{{licenseInformation.shortIdentifier}}</div>
+        <dt class="fieldKey">Short identifier</dt>
+        <dd class="fieldValue">{{licenseInformation.shortIdentifier}}</dd>
     </div>
     <div class="licenseInfoField">
-        <div class="fieldKey">Source/URL</div>
-        <div class="fieldValue">
-            {% for crossRef in licenseInformation.crossRefs %}
-            <div>{{crossRef}}</div>
-            {% endfor %}
-        </div>
+        <dt class="fieldKey">Source/URL</dt>
+        {% for crossRef in licenseInformation.crossRefs %}
+        <dd class="fieldValue">{{crossRef}}</dd>
+        {% endfor %}
     </div>
     <div class="licenseInfoField">
-        <div class="fieldKey">OSI approved</div>
-        <div class="fieldValue">{{licenseInformation.osiApproved}}</div>
+        <dt class="fieldKey">OSI approved</dt>
+        <dd class="fieldValue">{{licenseInformation.osiApproved}}</dd>
     </div>
     <div class="licenseInfoField">
-        <div class="fieldKey">Notes</div>
-        <div class="fieldValue">{{licenseInformation.notes}}</div>
+        <dt class="fieldKey">Notes</dt>
+        <dd class="fieldValue">{{licenseInformation.notes}}</dd>
     </div>
     <div class="licenseInfoField">
-        <div class="fieldKey">Standard license header</div>
-        <div class="fieldValue">{{licenseInformation.standardLicenseHeader}}</div>
+        <dt class="fieldKey">Standard license header</dt>
+        <dd class="fieldValue">{{licenseInformation.standardLicenseHeader}}</dd>
     </div>
     <div class="licenseInfoField">
-        <div class="fieldKey">Text</div>
-        <div class="fieldValue" style="white-space: pre-wrap;">{{licenseInformation.text}}</div>
+        <dt class="fieldKey">Text</dt>
+        <dd class="fieldValue" style="white-space: pre-wrap;">{{licenseInformation.text}}</dd>
     </div>
     <div class="licenseInfoField">
-        <div class="fieldKey">Submission date</div>
-        <div class="fieldValue">{{licenseInformation.submissionDatetime}}</div>
+        <dt class="fieldKey">Submission date</dt>
+        <dd class="fieldValue">{{licenseInformation.submissionDatetime}}</dd>
     </div>
     {% if licenseInformation.githubIssueUrl %}
     <div class="licenseInfoField">
-        <div class="fieldKey">GitHub issue</div>
-        <div class="fieldValue"><a id="githubIssueLink" href="{{licenseInformation.githubIssueUrl}}" target="_blank" rel="noopener noreferrer">#{{licenseInformation.githubIssueNumber}}</a></div>
+        <dt class="fieldKey">GitHub issue</dt>
+        <dd class="fieldValue"><a id="githubIssueLink" href="{{licenseInformation.githubIssueUrl}}" target="_blank" rel="noopener noreferrer">#{{licenseInformation.githubIssueNumber}}</a></dd>
     </div>
     {% endif %}
-    </div>
+    </dl>
     <div class="col-sm-12 licenseInfoActions">
         <a href="/app/license_requests/" class="actionBtn actionBtn--secondary">Go back</a>
         <form name="download_xml" method="post" action=''>

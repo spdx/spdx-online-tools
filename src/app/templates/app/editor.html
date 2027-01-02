@@ -38,6 +38,7 @@
 
 {% block body2 %}
     <div class="container-fluid editor-container">
+        <h1 class="sr-only">License XML editor</h1>
         <input type="hidden" id="xmlText" value="{{xml_text}}">
         <ul class="nav nav-tabs" role="tablist">
             <li class="active" role="presentation"><a href="#text" id="tabTextEditor" role="tab" aria-selected="true" aria-controls="text" data-toggle="tab" tabindex="0">Text editor</a></li>
@@ -83,7 +84,7 @@
     <form style="display:none" id="form">
         {% csrf_token %}
     </form>
-    <p id="githubLoginLink" hidden> {% url 'social:begin' 'github' %}</p>
+    {% include "app/github_login_form.html" %}
     <p id="licenseName" hidden>{{license_name}}</p>
     {% if github_login %}
     <p id="githubLogin" hidden>True</p>

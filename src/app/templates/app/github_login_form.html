@@ -1,0 +1,8 @@
+{% comment %}
+Starts the GitHub login from JavaScript: set "next", then submit.
+The login must start with a POST request that has a CSRF token.
+{% endcomment %}
+<form id="githubLoginForm" method="post" action="{% url 'social:begin' 'github' %}" hidden>
+    {% csrf_token %}
+    <input type="hidden" name="next" value="">
+</form>

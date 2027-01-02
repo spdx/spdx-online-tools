@@ -486,9 +486,7 @@ $(document).on('click','button#github_auth_begin',function(event){
     else{
         xmlText = latestXmlText
     }
-    var githubLoginLink = $("#githubLoginLink").text();
     var page_url = window.location.href;
-    githubLoginLink += "?next=" + page_url;
     page_id = page_url.split("/");
     page_id = page_id[page_id.length-2];
     license_name = $("#licenseName").text();
@@ -510,7 +508,8 @@ $(document).on('click','button#github_auth_begin',function(event){
         async: false,
         /* if session variable updated successfully, redirect to GitHub login page */
         success: function (data) {
-            window.location = githubLoginLink;
+            $("#githubLoginForm input[name='next']").val(window.location.href);
+            document.getElementById("githubLoginForm").submit();
         },
         error: function(e){
             displayModal("The application could not be connected. Please try later.","error");

@@ -2,11 +2,12 @@
 {% load static %}
 {% block body1 %}
 {% if user.is_authenticated %}
+<h1 class="sr-only">User profile</h1>
 {% if success %}
-<h3 style="color:green;">{{ success }}</h3>
+<div class="alert alert-success" role="alert">{{ success }}</div>
 {% endif %}
 {% if error %}
-<h3 style="color:red;">{{ error }}</h3>
+<div class="alert alert-danger" role="alert">{{ error }}</div>
 {% endif %}
 <ul class="nav nav-tabs nav-justified" >
   <li  class="active"><a data-toggle="tab" href="#info">Info</a></li>
@@ -19,19 +20,19 @@
     <div class="col-md-6">
     <hr>
     <div class="panel panel-default">
-    <div class="panel-heading"> <p class="lead">Information</p></div>
+    <div class="panel-heading"> <h2 class="panel-title">Information</h2></div>
     <div class="panel-body">
       <form id="myform" enctype="multipart/form-data" class = "form-horizontal" method = "post"  >
         {% csrf_token %}
         <div class="text-right">
         <button id="edit" type="button" class="btn btn-info btn-sm">
-          <span class="glyphicon glyphicon-edit"></span> Edit
+          <span class="glyphicon glyphicon-edit" aria-hidden="true"></span> Edit
         </button>
         </div>
         <fieldset id="info-fieldset" disabled>
         {% for field in info_form %}
         <div class="form-group">
-        <label class="control-label col-sm-4" >{{ field.label_tag }}</label>
+        <div class="control-label col-sm-4">{{ field.label_tag }}</div>
               <div class="col-sm-5">
                 {{ field }}
               </div>
@@ -41,7 +42,7 @@
         {% endfor %}
         {% for field in orginfo_form %}
         <div class="form-group">
-        <label class="control-label col-sm-4" >{{ field.label_tag }}</label>
+        <div class="control-label col-sm-4">{{ field.label_tag }}</div>
               <div class="col-sm-5">
                 {{ field }}
               </div>
@@ -63,13 +64,13 @@
     </div>
     <div class="col-md-6">
     <div class="panel panel-default">
-    <div class="panel-heading"><p class="lead">Change password</p></div>
+    <div class="panel-heading"><h2 class="panel-title">Change password</h2></div>
     <div class="panel-body">
       <form id="myform2" enctype="multipart/form-data" class = "form-horizontal" method = "post"  >
         {% csrf_token %}
         {% for field in form %}
         <div class="form-group">
-        <label class="control-label col-sm-4" >{{ field.label_tag }}</label>
+        <div class="control-label col-sm-4">{{ field.label_tag }}</div>
               <div class="col-sm-5">
                 {{ field }}
               </div>
