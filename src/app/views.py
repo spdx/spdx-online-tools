@@ -517,8 +517,8 @@ def validate_xml(request):
                         schema_url = 'https://raw.githubusercontent.com/spdx/license-list-XML/master/schema/ListedLicense.xsd'
                         schema_text = requests.get(schema_url, timeout=5).text
                         xmlschema_doc = etree.fromstring(schema_text.encode('utf-8'))
-                    except:
-                        schema_url = settings.BASE_DIR + "/examples/xml-schema.xsd"
+                    except (requests.RequestException, etree.XMLSyntaxError):
+                        schema_url = settings.BASE_DIR / "examples" / "xml-schema.xsd"
                         with open(schema_url, 'rb') as f:
                             xmlschema_doc = etree.parse(f)
                     # Using the lxml etree functions
