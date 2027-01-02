@@ -495,19 +495,66 @@ def parseXmlString(xmlString):
     # Process license text
     try:
         texts = tree.findall('{http://www.spdx.org/license}license/{http://www.spdx.org/license}text')
-        if texts:
-            textElem = texts[0]
-            ET.register_namespace('', "http://www.spdx.org/license")
-            textStr = ET.tostring(textElem, encoding='unicode').strip()
-            if len(textStr) >= 49 and textStr[:42] == '<text xmlns="http://www.spdx.org/license">' and textStr[-7:] == '</text>':
-                textStr = textStr[42:-7].strip().replace('&lt;', '<').replace('&gt;', '>')
-            data['text'] = textStr.strip()
-        else:
-            data['text'] = ''
+        data['text'] = _extract_license_text(texts[0]) if texts else ''
     except Exception as e:
         logger.error("Error processing text: %s", e, exc_info=True)
         data['text'] = ''
     return data
+
+
+def _extract_license_text(elem):
+    """Extract plain text from an SPDX XML <text> element, preserving paragraphs."""
+    ns = "{http://www.spdx.org/license}"
+    parts = []
+
+    def _walk(node):
+        tag = node.tag[len(ns):] if node.tag.startswith(ns) else node.tag
+        if tag == "p":
+            txt = "".join(node.itertext()).strip()
+            if txt:
+                parts.append(txt)
+        elif tag == "item":
+            bullet = node.find(f"{ns}bullet")
+            prefix = "".join(bullet.itertext()).strip() if bullet is not None else ""
+            lines = []
+
+            def _flush():
+                nonlocal prefix
+                txt = "\n".join(line for line in lines if line)
+                lines.clear()
+                if txt or prefix:
+                    parts.append(f"{prefix} {txt}".strip())
+                prefix = ""
+
+            # Keep every child, in order: sub-clauses are lists inside the item
+            lines.append((node.text or "").strip())
+            for child in node:
+                if child.tag in (f"{ns}list", f"{ns}item"):
+                    _flush()
+                    _walk(child)
+                elif child is not bullet:
+                    lines.append("".join(child.itertext()).strip())
+                lines.append((child.tail or "").strip())
+            _flush()
+        elif tag == "list":
+            for child in node:
+                _walk(child)
+        elif tag in ("copyrightText", "titleText", "optional", "alt"):
+            txt = "".join(node.itertext()).strip()
+            if txt:
+                parts.append(txt)
+        elif tag == "br":
+            parts.append("")
+        else:
+            if node.text and node.text.strip():
+                parts.append(node.text.strip())
+            for child in node:
+                _walk(child)
+                if child.tail and child.tail.strip():
+                    parts.append(child.tail.strip())
+
+    _walk(elem)
+    return "\n\n".join(parts)
 
 
 def clean(text):

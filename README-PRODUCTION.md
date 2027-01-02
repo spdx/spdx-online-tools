@@ -71,6 +71,8 @@ Following are the steps for updating the images:
     replacing the region and account ID
   - Push the images by running `docker compose -f docker-compose.prod.yml push`
   - Launch the containers with the command `docker compose -f docker-compose.prod.yml up -d`
+  - If `data/nginx` changed, test the config: `docker compose -f docker-compose.prod.yml exec nginx nginx -t`.
+    If the test passes, load it: `docker compose -f docker-compose.prod.yml exec nginx nginx -s reload`
   - Ensure host cron is installed (see "Daily media cleanup schedule").
 
 ## Clean Initial Install

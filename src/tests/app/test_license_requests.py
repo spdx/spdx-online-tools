@@ -21,6 +21,7 @@ from social_django.models import UserSocialAuth
 
 from app.generateXml import generateLicenseXml
 from app.models import LicenseRequest
+from app.utils import parseXmlString
 from config.secret import getAccessToken, getGithubUserId, getGithubUserName
 from tests.test_helpers import BaseSeleniumTestCase, SELENIUM_AVAILABLE, GitHubLoginMixin
 
@@ -79,6 +80,61 @@ class LicenseRequestsViewsTestCase(TestCase):
         self.assertEqual(resp.resolver_match.func.__name__, "licenseInformation")
         self.assertContains(resp, "https://github.com/spdx/license-list-XML/issues/42")
         self.assertContains(resp, "#42")
+
+    def test_license_information_escapes_html_in_text(self):
+        """GET license information renders plain text without leaking XML tags or scripts."""
+        raw_text = "Copyright <jane@example.com> & Co.\n\n1. Clause one\n\n<script>alert(1)</script>"
+        xml = generateLicenseXml(
+            False,
+            "Test-XSS",
+            "Test XSS License",
+            "",
+            [],
+            "",
+            "",
+            raw_text,
+        )
+        license_obj = LicenseRequest.objects.create(
+            fullname="Test XSS License",
+            shortIdentifier="Test-XSS",
+            xml=xml,
+        )
+        resp = self.client.get(reverse("license-information", args=(license_obj.id,)), secure=True)
+        self.assertEqual(resp.status_code, 200)
+        self.assertNotContains(resp, "<script>alert(1)</script>")
+        self.assertNotContains(resp, "&lt;p&gt;")
+        self.assertNotContains(resp, "&amp;amp;")
+        self.assertContains(resp, "Copyright &lt;jane@example.com&gt; &amp; Co.")
+        self.assertContains(resp, "1. Clause one")
+        self.assertContains(resp, "&lt;script&gt;alert(1)&lt;/script&gt;")
+
+        # Raw/unescaped <script> element stored directly in XML must also never execute
+        raw_xml = (
+            '<SPDXLicenseCollection xmlns="http://www.spdx.org/license">'
+            '<license isOsiApproved="false" licenseId="Raw-XSS" name="Raw XSS">'
+            '<text><p><script>alert(1)</script></p></text>'
+            '</license></SPDXLicenseCollection>'
+        )
+        raw_obj = LicenseRequest.objects.create(
+            fullname="Raw XSS",
+            shortIdentifier="Raw-XSS",
+            xml=raw_xml,
+        )
+        resp2 = self.client.get(reverse("license-information", args=(raw_obj.id,)), secure=True)
+        self.assertEqual(resp2.status_code, 200)
+        self.assertNotContains(resp2, "<script>alert(1)</script>")
+
+
+    def test_license_information_keeps_nested_clauses(self):
+        """Sub-clauses are lists inside an item, and must all be shown in order."""
+        text = (
+            "1. Grant of rights\n\n    a. Keep this notice.\n\n"
+            "    b. No warranty.\n\nEnd of 1\n\n2. Termination"
+        )
+        xml = generateLicenseXml(
+            False, "Test-Nested", "Test Nested License", "", [], "", "", text
+        )
+        self.assertEqual(parseXmlString(xml)["text"].split(), text.split())
 
 
 class ArchiveLicenseRequestsViewsTestCase(TestCase):
