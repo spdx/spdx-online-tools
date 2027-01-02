@@ -5,6 +5,7 @@
 - [ ] Run unit tests locally
 - [ ] Run the development docker image and verify that the Validate command, Conformance command, License check and License submit functions work properly
 - [ ] Update production per the [README-PRODUCTION.md](README-PRODUCTION.md) file
+- [ ] If `data/nginx` changed, test and reload nginx (see README-PRODUCTION.md)
 - [ ] Tag the release
 - [ ] Create a Git release
 - [ ] Email community that a new release is available
